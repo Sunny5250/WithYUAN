@@ -1,0 +1,6 @@
+# Local Python & browser automation state (never commit private cookies!)
+.venv/
+__pycache__/
+*.pyc
+data/browser_profile/
+.DS_Store
