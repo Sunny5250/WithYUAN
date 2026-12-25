@@ -97,6 +97,7 @@ def save_artists_atomic(artists_list: list[dict], path: Path | None = None) -> N
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(sanitized, fh, ensure_ascii=False, indent=2)
             fh.write("\n")
+        os.chmod(tmp_name, 0o644)
         os.replace(tmp_name, str(target))
     except Exception:
         try:
@@ -142,7 +143,12 @@ def update_artist_settings(
             if acc_id:
                 target_acc = next((a for a in accs if a["id"] == acc_id), None)
                 if target_acc is not None:
-                    for field in ("url", "name", "handle", "weibo_uid", "sina_media_id", "xhs_profile_url"):
+                    for field in ("url", "xhs_profile_url"):
+                        if field in upd and upd[field] is not None:
+                            val = str(upd[field]).strip()
+                            if val == "" or val.startswith("https://") or val.startswith("http://"):
+                                target_acc[field] = val
+                    for field in ("name", "handle", "weibo_uid", "sina_media_id"):
                         if field in upd and upd[field] is not None:
                             target_acc[field] = str(upd[field]).strip()
                     if "is_verified_profile" in upd:

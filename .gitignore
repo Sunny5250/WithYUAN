@@ -2,7 +2,7 @@
 .venv/
 __pycache__/
 *.pyc
-data/withyuan.db
+data/withyuan.db*
 data/browser_profile/
 .superpowers/
 .DS_Store

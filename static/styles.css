@@ -495,7 +495,7 @@ button {
 
 .radar-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -504,6 +504,8 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-width: 0;
+  overflow: hidden;
   padding: 11px 14px;
   border-radius: 11px;
   background: var(--bg);
@@ -1321,11 +1323,12 @@ button {
 
 .accounts-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
 
 .artist-account-card {
+  min-width: 0;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -2004,26 +2007,66 @@ button {
 /* RESPONSIVE */
 @media (max-width: 960px) {
   .feed-masonry { column-count: 2; }
-  .accounts-grid { grid-template-columns: 1fr; }
+  .accounts-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 840px) {
   .topbar-inner {
-    grid-template-columns: auto 1fr auto;
-    padding: 0 14px;
+    grid-template-columns: auto minmax(0, 1fr);
+    height: auto;
+    padding: 8px 12px;
     gap: 8px;
   }
+  .brand { grid-column: 1; grid-row: 1; gap: 7px; }
+  .brand-logo { width: 28px; height: 28px; }
+  .brand-mark { font-size: 16.5px; }
+  .topbar-actions {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    gap: 6px;
+  }
+  .nav-tabs {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+    min-width: 0;
+    justify-content: space-between;
+  }
+  .nav-tab {
+    flex: 1;
+    min-width: 0;
+    text-align: center;
+    padding: 6px 4px;
+    font-size: 12.8px;
+  }
   .brand-sub { display: none; }
-  .nav-tab { padding: 5px 11px; font-size: 13px; }
-  .search-box { display: none; }
-  .roster-bar-inner { padding: 8px 14px 10px; }
+  .search-box {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    width: auto;
+    max-width: 180px;
+    height: 32px;
+    padding: 0 9px;
+    gap: 5px;
+  }
+  .search-box:focus-within { width: auto; max-width: 220px; }
+  .icon-btn { width: 32px; height: 32px; flex-shrink: 0; }
+  .roster-bar-inner { padding: 8px 12px 10px; }
   .sync-stamp-top { display: none; }
-  .container { padding: 18px 14px 64px; }
-  .radar-grid { grid-template-columns: 1fr; }
+  .container { padding: 14px 12px 64px; }
+  .radar-panel { padding: 14px 14px 16px; }
+  .radar-grid { grid-template-columns: minmax(0, 1fr); }
+  .radar-card-meta {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .spotlight {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 16px;
-    padding: 22px;
+    padding: 20px;
   }
   .spotlight-date {
     flex-direction: row;
@@ -2033,19 +2076,23 @@ button {
     border-bottom: 1px solid rgba(255, 255, 255, 0.16);
     padding: 0 0 12px 0;
   }
-  .spotlight-actions { flex-direction: row; }
+  .spotlight-actions { flex-direction: row; flex-wrap: wrap; }
   .event-row {
-    grid-template-columns: 68px 1fr;
-    padding: 14px 16px;
+    grid-template-columns: 62px minmax(0, 1fr);
+    gap: 12px;
+    padding: 14px 14px;
   }
   .event-right-col {
     grid-column: 2;
     justify-content: flex-start;
+    flex-wrap: wrap;
   }
-  .calendar-layout { grid-template-columns: 1fr; }
+  .calendar-layout { grid-template-columns: minmax(0, 1fr); }
+  .calendar-panel, .calendar-aside { padding: 16px; min-width: 0; }
+  .accounts-hero { padding: 14px 16px; }
   .field-row { flex-direction: column; }
   .field-sm { flex: 1; }
-  .artist-toggle-grid { grid-template-columns: repeat(2, 1fr); }
+  .artist-toggle-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 600px) {

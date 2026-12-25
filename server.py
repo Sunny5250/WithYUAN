@@ -10,7 +10,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -38,6 +38,18 @@ def _ics_escape(val: str) -> str:
     return (val or "").replace("\\", "\\\\").replace("\n", "\\n").replace(",", "\\,").replace(";", "\\;")
 
 
+def _safe_http_url(val: object) -> str:
+    s = str(val or "").strip()
+    return s if (s.startswith("https://") or s.startswith("http://")) else ""
+
+
+def _redact_settings(cfg: dict) -> dict:
+    clean = dict(cfg)
+    clean["has_weibo_cookie"] = bool(clean.pop("weibo_cookie", ""))
+    clean["has_xhs_cookie"] = bool(clean.pop("xhs_cookie", ""))
+    return clean
+
+
 def _build_ics(events: list[dict], cal_name: str = "WithYUAN · 0713 × 十个勤天行程") -> str:
     lines = [
         "BEGIN:VCALENDAR",
@@ -46,7 +58,7 @@ def _build_ics(events: list[dict], cal_name: str = "WithYUAN · 0713 × 十个�
         "CALSCALE:GREGORIAN",
         f"X-WR-CALNAME:{_ics_escape(cal_name)}",
     ]
-    now_stamp = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
+    now_stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     for ev in events:
         d = (ev.get("event_date") or "").replace("-", "")
         if len(d) != 8:
@@ -161,16 +173,19 @@ class WithYUANHandler(BaseHTTPRequestHandler):
             q = qs.get("q", [""])[0]
             group = qs.get("group", [""])[0]
             artist = qs.get("artist", [""])[0]
+            raw_feeds = db.list_feeds(
+                platform=platform,
+                category=category,
+                query=q,
+                group=group,
+                artist_id=artist,
+                limit=1200 if not (group or artist or platform or category or q) else 360,
+            )
+            if not (group or artist or platform or category or q):
+                raw_feeds = db.select_balanced_feeds(raw_feeds, limit=360, min_per_artist=10)
             self._send_json(
                 {
-                    "feeds": db.list_feeds(
-                        platform=platform,
-                        category=category,
-                        query=q,
-                        group=group,
-                        artist_id=artist,
-                        limit=350,
-                    ),
+                    "feeds": raw_feeds,
                     "sync": db.get_last_sync(),
                 }
             )
@@ -186,8 +201,7 @@ class WithYUANHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/settings":
-            cfg = db.get_settings()
-            cfg["has_weibo_cookie"] = bool(cfg.get("weibo_cookie"))
+            cfg = _redact_settings(db.get_settings())
             cfg["xhs_browser_status"] = {
                 "playwright_installed": playwright_available(),
                 "logged_in": has_login_profile(),
@@ -311,9 +325,12 @@ class WithYUANHandler(BaseHTTPRequestHandler):
                 }
                 category = str(body.get("category", "演出")).strip() or "演出"
                 priority = 2 if category in ("开票", "周边预售") else (1 if category in ("路演", "演出", "活动") else 0)
-                source_url = str(body.get("source_url", "")).strip()
-                ticket_url = str(body.get("ticket_url", "")).strip()
-                action_url = str(body.get("action_url", "")).strip() or ticket_url or source_url
+                source_url = _safe_http_url(body.get("source_url", ""))
+                ticket_url = _safe_http_url(body.get("ticket_url", ""))
+                action_url = _safe_http_url(body.get("action_url", "")) or ticket_url or (
+                    source_url if category in ("开票", "周边预售") else ""
+                )
+                cover_url = _safe_http_url(body.get("cover_url", ""))
 
                 ev = {
                     "uid": db.make_uid("manual", ent["id"], event_date, title, str(time.time())),
@@ -332,7 +349,7 @@ class WithYUANHandler(BaseHTTPRequestHandler):
                     "source_name": str(body.get("source_name", "个人添加")).strip(),
                     "source_url": source_url,
                     "description": str(body.get("description", "")).strip(),
-                    "cover_url": str(body.get("cover_url", "")).strip(),
+                    "cover_url": cover_url,
                     "media_type": str(body.get("media_type", "图文")).strip() or "图文",
                     "group_name": ent["group"],
                     "artist_id": ent["id"],
@@ -352,7 +369,7 @@ class WithYUANHandler(BaseHTTPRequestHandler):
         if path == "/api/settings":
             try:
                 body = self._read_json()
-                updated = db.save_settings(body)
+                updated = _redact_settings(db.save_settings(body))
                 self._send_json({"status": "ok", "settings": updated})
             except Exception as e:
                 self._send_json({"error": str(e)}, 400)

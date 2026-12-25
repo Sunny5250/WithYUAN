@@ -252,8 +252,12 @@ def _infer_group_from_artists(artist_ids: list[str], fallback: str = "0713") -> 
 
 def get_conn() -> sqlite3.Connection:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(DB_PATH))
+    conn = sqlite3.connect(str(DB_PATH), timeout=15)
     conn.row_factory = sqlite3.Row
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+    except Exception:
+        pass
     return conn
 
 
@@ -601,22 +605,28 @@ def _enrich_existing_event(cur: sqlite3.Cursor, existing: sqlite3.Row, ev: dict,
     merged_artists = _parse_artists_list(old_artists + new_artists, existing["artist_id"])
     merged_group = _infer_group_from_artists(merged_artists, existing["group_name"])
 
+    is_maoyan = ev.get("source_platform") == "猫眼"
+
     price_info = existing["price_info"]
-    if (not price_info or price_info == "待官宣") and ev.get("price_info"):
+    if (is_maoyan or not price_info or price_info == "待官宣") and ev.get("price_info"):
         price_info = ev["price_info"]
 
     ticket_url = existing["ticket_url"]
-    if (not ticket_url or ticket_url == "https://www.damai.cn/") and ev.get("ticket_url"):
+    if (is_maoyan or not ticket_url or ticket_url == "https://www.damai.cn/") and ev.get("ticket_url"):
         ticket_url = ev["ticket_url"]
 
     action_url = existing["action_url"]
-    if (not action_url or action_url == "https://www.damai.cn/") and (ev.get("action_url") or ev.get("ticket_url")):
-        action_url = ev.get("action_url") or ev.get("ticket_url") or action_url
+    new_action = ev.get("action_url") or ev.get("ticket_url") or ""
+    if new_action and (
+        is_maoyan
+        or not action_url
+        or action_url == "https://www.damai.cn/"
+        or "sina.cn" in action_url
+    ):
+        action_url = new_action
 
-    cover_url = existing["cover_url"] or ev.get("cover_url", "")
-    sale_status = existing["sale_status"] or ev.get("sale_status", "")
-    if ev.get("source_platform") == "猫眼" and ev.get("sale_status"):
-        sale_status = ev["sale_status"]
+    cover_url = ev.get("cover_url", "") if (is_maoyan and ev.get("cover_url")) else (existing["cover_url"] or ev.get("cover_url", ""))
+    sale_status = ev["sale_status"] if (is_maoyan and ev.get("sale_status")) else (existing["sale_status"] or ev.get("sale_status", ""))
     venue = existing["venue"] if len(existing["venue"] or "") >= len(ev.get("venue") or "") else ev.get("venue", "")
     event_time = existing["event_time"] or ev.get("event_time", "")
     priority = max(int(existing["priority"] or 0), int(ev.get("priority") or 0))
@@ -654,6 +664,11 @@ def upsert_event(ev: dict) -> bool:
     new_artists = _parse_artists_list(ev.get("artists") or ev.get("artists_json"), artist_id)
     group_name = str(ev.get("group_name") or _infer_group_from_artists(new_artists, "0713")).strip()
 
+    is_manual = bool(int(ev.get("is_manual", 0)))
+    if not is_manual and ev["uid"] in _get_deleted_uids_cur(cur):
+        conn.close()
+        return False
+
     existing = cur.execute("SELECT * FROM events WHERE uid = ?", (ev["uid"],)).fetchone()
     if existing:
         _enrich_existing_event(cur, existing, ev, new_artists)
@@ -661,31 +676,32 @@ def upsert_event(ev: dict) -> bool:
         conn.close()
         return False
 
-    same_day = cur.execute("SELECT * FROM events WHERE event_date = ?", (ev["event_date"],)).fetchall()
-    norm_new = _normalize(ev["title"])
     new_city = (ev.get("city") or "").strip()
     new_cat = (ev.get("category") or "活动").strip()
-    show_cats = {"演出", "开票"}
+    if not is_manual:
+        same_day = cur.execute("SELECT * FROM events WHERE event_date = ? AND is_manual = 0", (ev["event_date"],)).fetchall()
+        norm_new = _normalize(ev["title"])
+        show_cats = {"演出", "开票"}
 
-    for row in same_day:
-        old_artists = _parse_artists_list(row["artists_json"], row["artist_id"])
-        overlap = bool(set(new_artists) & set(old_artists))
-        if not overlap:
-            continue
-        norm_old = _normalize(row["title"])
-        title_match = bool(norm_new and norm_old and (norm_new in norm_old or norm_old in norm_new))
-        city_show_match = bool(
-            new_city
-            and new_city != "线上"
-            and new_city == (row["city"] or "").strip()
-            and new_cat in show_cats
-            and (row["category"] or "") in show_cats
-        )
-        if title_match or city_show_match:
-            _enrich_existing_event(cur, row, ev, new_artists)
-            conn.commit()
-            conn.close()
-            return False
+        for row in same_day:
+            old_artists = _parse_artists_list(row["artists_json"], row["artist_id"])
+            overlap = bool(set(new_artists) & set(old_artists))
+            if not overlap:
+                continue
+            norm_old = _normalize(row["title"])
+            title_match = bool(norm_new and norm_old and (norm_new in norm_old or norm_old in norm_new))
+            city_show_match = bool(
+                new_city
+                and new_city != "线上"
+                and new_city == (row["city"] or "").strip()
+                and new_cat in show_cats
+                and (row["category"] or "") in show_cats
+            )
+            if title_match or city_show_match:
+                _enrich_existing_event(cur, row, ev, new_artists)
+                conn.commit()
+                conn.close()
+                return False
 
     action_url = str(ev.get("action_url") or ev.get("ticket_url") or "").strip()
     cur.execute(
@@ -817,13 +833,13 @@ def upsert_feed(fd: dict) -> bool:
     prefix = _normalize(fd.get("content", ""))[:36]
     if prefix:
         recent = cur.execute(
-            "SELECT content, artist_id, platform FROM feeds ORDER BY id DESC LIMIT 180"
+            "SELECT content FROM feeds WHERE artist_id = ? AND platform = ? ORDER BY id DESC LIMIT 60",
+            (artist_id, fd.get("platform", "全网")),
         ).fetchall()
         for r in recent:
-            if r["artist_id"] == artist_id and r["platform"] == fd.get("platform", "全网"):
-                if _normalize(r["content"])[:36] == prefix:
-                    conn.close()
-                    return False
+            if _normalize(r["content"])[:36] == prefix:
+                conn.close()
+                return False
 
     cat = str(fd.get("category", "物料")).strip()
     if cat == "周边":
@@ -900,6 +916,7 @@ def export_local_snapshot(path: Path | None = None) -> dict:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(payload, fh, ensure_ascii=False, indent=2)
             fh.write("\n")
+        os.chmod(tmp_name, 0o644)
         os.replace(tmp_name, str(target))
     except Exception:
         try:
@@ -924,20 +941,20 @@ def import_local_snapshot(path: Path | None = None) -> dict:
     except Exception:
         return {"manual_events": 0, "xhs_feeds": 0, "deleted_uids": 0}
 
-    deleted_uids = {str(u) for u in (data.get("deleted_uids") or []) if str(u)}
-    if deleted_uids:
-        conn = get_conn()
-        cur = conn.cursor()
-        merged_del = _get_deleted_uids_cur(cur) | deleted_uids
+    file_deleted = {str(u) for u in (data.get("deleted_uids") or []) if str(u)}
+    conn = get_conn()
+    cur = conn.cursor()
+    merged_del = _get_deleted_uids_cur(cur) | file_deleted
+    if file_deleted:
         _save_deleted_uids_cur(cur, merged_del)
-        for uid in merged_del:
-            cur.execute("DELETE FROM events WHERE uid = ?", (uid,))
-        conn.commit()
-        conn.close()
+    for uid in merged_del:
+        cur.execute("DELETE FROM events WHERE uid = ?", (uid,))
+    conn.commit()
+    conn.close()
 
     ev_added = 0
     for ev in data.get("manual_events") or []:
-        if not ev.get("uid") or ev["uid"] in deleted_uids:
+        if not ev.get("uid") or ev["uid"] in merged_del:
             continue
         ev = dict(ev)
         ev["is_manual"] = 1
@@ -951,7 +968,42 @@ def import_local_snapshot(path: Path | None = None) -> dict:
         if upsert_feed(fd):
             fd_added += 1
 
-    return {"manual_events": ev_added, "xhs_feeds": fd_added, "deleted_uids": len(deleted_uids)}
+    return {"manual_events": ev_added, "xhs_feeds": fd_added, "deleted_uids": len(merged_del)}
+
+
+def select_balanced_feeds(feeds: list[dict], limit: int = 360, min_per_artist: int = 10) -> list[dict]:
+    """Keep up to `limit` feeds while guaranteeing every artist with items retains recent coverage."""
+    if len(feeds) <= limit:
+        return feeds
+
+    by_artist: dict[str, list[dict]] = {}
+    for fd in feeds:
+        aid = fd.get("artist_id") or "zhangyuan"
+        by_artist.setdefault(aid, []).append(fd)
+
+    selected: list[dict] = []
+    selected_uids: set[str] = set()
+
+    for aid, items in by_artist.items():
+        ranked = sorted(
+            items,
+            key=lambda f: (int(f.get("priority") or 0) >= 1, f.get("published_at") or ""),
+            reverse=True,
+        )
+        for fd in ranked[:min_per_artist]:
+            if fd["uid"] not in selected_uids:
+                selected.append(fd)
+                selected_uids.add(fd["uid"])
+
+    for fd in feeds:
+        if len(selected) >= limit:
+            break
+        if fd["uid"] not in selected_uids:
+            selected.append(fd)
+            selected_uids.add(fd["uid"])
+
+    selected.sort(key=lambda f: (f.get("published_at") or "", int(f.get("priority") or 0)), reverse=True)
+    return selected[:limit]
 
 
 def hydrate_from_site_data(payload: dict) -> dict:

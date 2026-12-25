@@ -172,7 +172,7 @@ class TestExportAndServer(unittest.TestCase):
                 arts_resp = json.loads(r.read().decode("utf-8"))
             self.assertEqual(len(arts_resp["artists"]), 18)
 
-            # Save cookie via /api/settings
+            # Save cookie via /api/settings — response MUST NOT echo plaintext cookies!
             req = urllib.request.Request(
                 f"{base}/api/settings",
                 data=json.dumps({"weibo_cookie": "PRIVATE_SUB_999", "refresh_interval_minutes": 20}).encode("utf-8"),
@@ -181,6 +181,35 @@ class TestExportAndServer(unittest.TestCase):
             )
             with urllib.request.urlopen(req) as r:
                 self.assertEqual(r.status, 200)
+                post_body = r.read().decode("utf-8")
+                self.assertNotIn("PRIVATE_SUB_999", post_body)
+
+            with urllib.request.urlopen(f"{base}/api/settings") as r:
+                get_body = r.read().decode("utf-8")
+                self.assertNotIn("PRIVATE_SUB_999", get_body)
+                get_cfg = json.loads(get_body)
+                self.assertTrue(get_cfg["has_weibo_cookie"])
+
+            # Existing account update MUST reject javascript: URLs
+            req_xss = urllib.request.Request(
+                f"{base}/api/artists/config",
+                data=json.dumps(
+                    {
+                        "account_updates": [
+                            {
+                                "artist_id": "suxing",
+                                "account_id": "xhs-sx-self",
+                                "url": "javascript:alert(1)",
+                            }
+                        ]
+                    }
+                ).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req_xss) as r:
+                self.assertEqual(r.status, 200)
+            self.assertNotIn("javascript:", artists.ARTISTS_PATH.read_text(encoding="utf-8"))
 
             # Update non-secret artist config via /api/artists/config
             req2 = urllib.request.Request(

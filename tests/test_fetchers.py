@@ -208,6 +208,35 @@ class TestMultiSourceFetchers(unittest.TestCase):
         evs = db.list_events(artist_id="suxing")
         self.assertEqual(len(evs), 1)
 
+    def test_sina_strips_device_prefixes_and_wan_counters_and_rss_surfaces_total_failure(self):
+        fake_html = """
+        <html><head><title>陆虎ING的微博_新浪新闻</title></head><body>
+        <div>2026-12-25 10:00</div>
+        <div>来自 虎桔有话说iPhone客户端 跨年演唱会彩排花絮来了！ 1.6万 1.9万 820</div>
+        <div>2026-12-24 18:00</div>
+        <div>来自 iPhone 18 Pro 明天深圳见大家！ 234 56 1.2万</div>
+        </body></html>
+        """
+        artist = {"id": "luhu", "name": "陆虎", "group": "0713"}
+        with mock.patch.object(fetchers, "_http_get", return_value=fake_html):
+            items = fetchers.fetch_sina_media("https://www.sina.cn/media/1240959311", "陆虎ING", artist, "本人")
+        self.assertEqual(len(items), 2)
+        self.assertFalse(items[0]["content"].startswith("来自"))
+        self.assertNotIn("1.6万", items[0]["content"])
+        self.assertFalse(items[1]["content"].startswith("来自"))
+        self.assertNotIn("1.2万", items[1]["content"])
+
+        # News RSS raises when all queries fail (so run_sync marks ok: False)
+        luhu_artist = {"id": "luhu", "name": "陆虎", "group": "0713", "aliases": ["陆虎"], "news_queries": ["陆虎 演唱会"]}
+        with mock.patch.object(fetchers, "_http_get", side_effect=TimeoutError("network down")):
+            with self.assertRaises(RuntimeError):
+                fetchers.fetch_news_rss(luhu_artist)
+
+        # RSS rejects javascript: URLs
+        bad_rss = '<rss version="2.0"><channel><item><title>恶意</title><link>javascript:alert(1)</link><description>test</description></item></channel></rss>'
+        parsed = fetchers._parse_rss_items(bad_rss, "新闻", "https://example.com/rss")
+        self.assertEqual(parsed[0]["url"], "https://example.com/rss")
+
 
 if __name__ == "__main__":
     unittest.main()

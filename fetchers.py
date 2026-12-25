@@ -29,6 +29,7 @@ from email.utils import parsedate_to_datetime
 import artists as artists_mod
 from db import get_settings, make_uid, set_last_sync, upsert_event, upsert_feed
 from parser import (
+    AMBIGUOUS_ALIASES,
     classify_category,
     compute_priority,
     detect_media_type,
@@ -64,7 +65,12 @@ _SEMA_LOCK = threading.Lock()
 
 def _host_semaphore(url: str) -> threading.Semaphore:
     host = urllib.parse.urlparse(url).netloc.lower()
-    limit = 2 if any(k in host for k in ("sina", "maoyan", "163.com", "weibo")) else 3
+    if "163.com" in host:
+        limit = 1
+    elif any(k in host for k in ("sina", "maoyan", "weibo")):
+        limit = 2
+    else:
+        limit = 3
     with _SEMA_LOCK:
         if host not in _HOST_SEMAPHORES:
             _HOST_SEMAPHORES[host] = threading.Semaphore(limit)
@@ -100,7 +106,7 @@ def _extract_images_from_html(fragment: str) -> list[str]:
         if u.startswith("//"):
             u = "https:" + u
         low = u.lower()
-        if any(skip in low for skip in ("avatar", "icon", "logo", "emoji", "face", "default_avatar", "h5_")):
+        if any(skip in low for skip in ("avatar", "icon", "logo", "emoji", "face", "default_avatar", "h5_", "tvax", "tva1.", "tva2.", "tva3.", "tva4.", "crop.")):
             continue
         if u not in imgs:
             imgs.append(u)
@@ -168,8 +174,13 @@ def fetch_sina_media(
 
         plain = _strip_tags(chunk[m_date.end():])
         body = re.sub(r"\s+", " ", plain).strip()
-        body = re.sub(r"^来自[^\s]+\s*", "", body).strip()
-        body = re.sub(r"\s*\d+\s+\d+\s+\d+.*$", "", body).strip()
+        body = re.sub(
+            r"^来自\s*(?:[\u4e00-\u9fa5A-Za-z0-9_\-\s]{1,28}?(?:iPhone客户端|Android客户端|客户端|微博网页版|微博桌面|微博极速版|微博国际版|微博轻享版|iPhone(?:\s*\d+(?:\s*(?:Pro|Max|Plus|Mini|Air))*)?|Android|HarmonyOS|超话)|[^\s]+)\s*",
+            "",
+            body,
+            flags=re.I,
+        ).strip()
+        body = re.sub(r"\s*\d+(?:\.\d+)?万?\s+\d+(?:\.\d+)?万?\s+\d+(?:\.\d+)?万?.*$", "", body).strip()
         if len(body) < 8:
             continue
 
@@ -232,7 +243,7 @@ def fetch_weibo_api(
         timeout=10,
     )
     data = json.loads(raw)
-    cards = data.get("data", {}).get("cards") or []
+    cards = (data.get("data") or {}).get("cards") or []
     items: list[dict] = []
     for card in cards[:12]:
         mblog = card.get("mblog")
@@ -243,7 +254,7 @@ def fetch_weibo_api(
             continue
         pub = _parse_date(mblog.get("created_at") or "")
         mid = str(mblog.get("id") or mblog.get("mid") or "")
-        pics = [p.get("large", {}).get("url") or p.get("url") for p in (mblog.get("pics") or []) if p.get("url")]
+        pics = [(p.get("large") or {}).get("url") or p.get("url") for p in (mblog.get("pics") or []) if p.get("url")]
         cat = classify_category(f"{author_label} {body}")
         group_name, artist_id, artist_name, matched_ids = match_artists(
             f"{author_label} {body}", default_artist_id=artist["id"], artists=roster
@@ -289,7 +300,9 @@ def _parse_maoyan_time_range(raw: str) -> tuple[str, str, str]:
     else:
         m_short = re.search(r"[/\-~至]\s*(\d{1,2})[./](\d{1,2})\b", s)
         if m_short:
-            end_date = f"{int(y1):04d}-{int(m_short.group(1)):02d}-{int(m_short.group(2)):02d}"
+            end_m, end_d = int(m_short.group(1)), int(m_short.group(2))
+            end_y = int(y1) + (1 if end_m < int(m1) else 0)
+            end_date = f"{end_y:04d}-{end_m:02d}-{end_d:02d}"
 
     t_m = re.search(r"\b([01]?\d|2[0-3]):([0-5]\d)\b", s)
     ev_time = f"{int(t_m.group(1)):02d}:{t_m.group(2)}" if t_m else ""
@@ -328,11 +341,13 @@ def fetch_maoyan_shows(artists: list[dict]) -> tuple[list[dict], list[dict]]:
         return ent, list(data.get("performanceVOList") or [])
 
     enabled_artists = [a for a in artists if a.get("enabled", True) and (a.get("maoyan_keyword") or a.get("name"))]
+    success_queries = 0
     with ThreadPoolExecutor(max_workers=4) as ex:
         futs = {ex.submit(_query_one, ent): ent for ent in enabled_artists}
         for fut in as_completed(futs):
             try:
                 ent, shows = fut.result()
+                success_queries += 1
             except Exception:
                 continue
             for p in shows:
@@ -341,7 +356,6 @@ def fetch_maoyan_shows(artists: list[dict]) -> tuple[list[dict], list[dict]]:
                 if not perf_id or not name:
                     continue
                 cat_id = p.get("categoryId")
-                # Trust Maoyan lineup search for concerts/festivals/music; otherwise require explicit name in title
                 if cat_id not in MAOYAN_MUSIC_CATEGORIES and ent["name"] not in name:
                     continue
                 if is_noise_for_artist(name, ent["id"]):
@@ -351,15 +365,20 @@ def fetch_maoyan_shows(artists: list[dict]) -> tuple[list[dict], list[dict]]:
                 elif ent["id"] not in by_perf[perf_id]["artist_ids"]:
                     by_perf[perf_id]["artist_ids"].append(ent["id"])
 
+    if enabled_artists and success_queries == 0:
+        raise RuntimeError("all Maoyan queries failed")
+
     events: list[dict] = []
     feeds: list[dict] = []
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
 
     for perf_id, entry in by_perf.items():
         p = entry["perf"]
-        matched_ids = entry["artist_ids"]
+        matched_ids = sorted(
+            entry["artist_ids"],
+            key=lambda aid: (artist_by_id[aid].get("group", ""), int(artist_by_id[aid].get("sort_order", 999))),
+        )
         name = str(p.get("name") or "").strip()
-        # Prefer artist explicitly named in show title as primary, else first matched
         primary_id = next((aid for aid in matched_ids if artist_by_id[aid]["name"] in name), matched_ids[0])
         groups = {artist_by_id[aid]["group"] for aid in matched_ids if aid in artist_by_id}
         if len(groups) > 1:
@@ -368,8 +387,10 @@ def fetch_maoyan_shows(artists: list[dict]) -> tuple[list[dict], list[dict]]:
             group_name = next(iter(groups)) if groups else "0713"
 
         if len(matched_ids) >= 3 and group_name == "十个勤天" and artist_by_id[primary_id]["name"] not in name:
+            primary_id = "sgqt" if "sgqt" in artist_by_id else primary_id
             primary_name = "十个勤天"
         elif len(matched_ids) >= 3 and group_name == "0713" and artist_by_id[primary_id]["name"] not in name:
+            primary_id = "0713" if "0713" in artist_by_id else primary_id
             primary_name = "0713 / 厚米团"
         else:
             primary_name = artist_by_id[primary_id]["name"]
@@ -378,7 +399,11 @@ def fetch_maoyan_shows(artists: list[dict]) -> tuple[list[dict], list[dict]]:
         if not event_date:
             continue
 
-        sale_status, category, priority = _maoyan_status_info(int(p.get("ticketStatus") or 0), event_date)
+        try:
+            t_status = int(p.get("ticketStatus") or 0)
+        except Exception:
+            t_status = 0
+        sale_status, category, priority = _maoyan_status_info(t_status, event_date)
         price_raw = str(p.get("priceRange") or "").strip()
         price_info = f"{price_raw} 元" if price_raw and "元" not in price_raw else price_raw
         detail_url = str(p.get("jumpDetailUrl") or p.get("shareLink") or f"https://show.maoyan.com/qqw#/detail/{perf_id}").strip()
@@ -456,8 +481,11 @@ def fetch_netease_releases(artist: dict, recent_days: int = 120) -> list[dict]:
     if not ncm_id:
         return []
     url = f"https://music.163.com/api/artist/albums/{ncm_id}?limit=5"
+    time.sleep(0.35)
     raw = _http_get(url, headers={"Referer": "https://music.163.com/"}, timeout=10)
     data = json.loads(raw)
+    if data.get("code") not in (200, None):
+        raise RuntimeError(f"NetEase API error code {data.get('code')}")
     albums = data.get("hotAlbums") or []
     cutoff = datetime.now() - timedelta(days=recent_days)
     items: list[dict] = []
@@ -552,11 +580,12 @@ def _parse_rss_items(raw_xml: str, default_platform: str, source_url: str) -> li
         content = desc if len(desc) > len(title) else title
         if not content:
             continue
+        safe_link = link if (link.startswith("https://") or link.startswith("http://")) else source_url
         entries_out.append(
             {
                 "title": title[:88],
                 "content": content[:400],
-                "url": link or source_url,
+                "url": safe_link,
                 "published_at": pub,
                 "author": author or default_platform,
                 "imgs": imgs,
@@ -566,28 +595,42 @@ def _parse_rss_items(raw_xml: str, default_platform: str, source_url: str) -> li
 
 
 def fetch_news_rss(artist: dict, roster: list[dict] | None = None, recent_days: int = 45) -> list[dict]:
-    """Fetch targeted Bing News RSS for an artist's ticket, merch presale, roadshow, and event updates."""
+    """Fetch targeted Google News RSS (primary) with Bing News simple fallback for an artist."""
     queries = list(artist.get("news_queries") or [])
     if not queries:
         return []
-    aliases = [artist["name"]] + [a for a in (artist.get("aliases") or []) if len(a) >= 2]
+    aliases = [artist["name"]] + [
+        a for a in (artist.get("aliases") or []) if len(a) >= 2 and a not in AMBIGUOUS_ALIASES
+    ]
     results: list[dict] = []
     seen_titles: set[str] = set()
+    ok_calls = 0
 
     for q in queries[:2]:
-        url = f"https://www.bing.com/news/search?q={urllib.parse.quote(q)}&format=rss"
+        g_url = f"https://news.google.com/rss/search?q={urllib.parse.quote(q)}&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+        parsed: list[dict] = []
         try:
-            raw = _http_get(url, timeout=9)
+            raw = _http_get(g_url, timeout=9)
+            parsed = _parse_rss_items(raw, "新闻", g_url)
+            ok_calls += 1
         except Exception:
-            continue
-        parsed = _parse_rss_items(raw, "新闻", url)
+            # Fallback to Bing News with clean space-separated keywords (Bing CN rejects OR)
+            simple_q = re.sub(r"\bOR\b", " ", q).strip()
+            simple_terms = simple_q.split()[:3]
+            b_url = f"https://www.bing.com/news/search?q={urllib.parse.quote(' '.join(simple_terms))}&format=rss"
+            try:
+                raw = _http_get(b_url, timeout=9)
+                parsed = _parse_rss_items(raw, "新闻", b_url)
+                ok_calls += 1
+            except Exception:
+                continue
+
         for item in parsed[:8]:
             combined = f"{item['title']} {item['content']}"
             if not _is_within_days(item["published_at"], recent_days):
                 continue
             if is_noise_for_artist(combined, artist["id"]):
                 continue
-            # Require explicit artist name or strong alias in the news article
             if not any(al in combined for al in aliases):
                 continue
             norm_t = item["title"][:28]
@@ -599,6 +642,8 @@ def fetch_news_rss(artist: dict, roster: list[dict] | None = None, recent_days: 
             group_name, artist_id, artist_name, matched_ids = match_artists(
                 combined, default_artist_id=artist["id"], artists=roster
             )
+            if not artist_id:
+                continue
             priority = compute_priority(cat, combined)
             results.append(
                 {
@@ -623,6 +668,9 @@ def fetch_news_rss(artist: dict, roster: list[dict] | None = None, recent_days: 
                     "priority": priority,
                 }
             )
+
+    if ok_calls == 0:
+        raise RuntimeError(f"all news queries failed for {artist['id']}")
     return results
 
 
@@ -647,6 +695,8 @@ def fetch_custom_rss(url: str, cookie: str = "", roster: list[dict] | None = Non
         combined = f"{entry['title']} {entry['content']}"
         cat = classify_category(combined)
         group_name, artist_id, artist_name, matched_ids = match_artists(combined, artists=roster)
+        if not artist_id or not matched_ids:
+            continue
         items.append(
             {
                 "uid": make_uid("rss", default_platform, entry["title"][:32], entry["published_at"][:10]),

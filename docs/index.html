@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WithYUAN · 张远日程与动态</title>
+  <title>WithYUAN · 0713 × 十个勤天 实时情报站</title>
   <link rel="icon" type="image/svg+xml" href="./logo-daidai.svg" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
@@ -12,13 +12,17 @@
     <div class="topbar-inner">
       <a href="#schedule" class="brand" id="brandLink">
         <img class="brand-logo" src="./logo-daidai.svg" alt="呆呆鸟" width="34" height="34" />
-        <span class="brand-mark">WithYUAN</span>
+        <div class="brand-text">
+          <span class="brand-mark">WithYUAN</span>
+          <span class="brand-sub">0713 × 十个勤天</span>
+        </div>
       </a>
 
       <nav class="nav-tabs" aria-label="主导航">
         <button class="nav-tab is-active" data-view="schedule">日程</button>
         <button class="nav-tab" data-view="feed">动态</button>
         <button class="nav-tab" data-view="calendar">日历</button>
+        <button class="nav-tab" data-view="accounts">账号矩阵</button>
       </nav>
 
       <div class="topbar-actions">
@@ -27,7 +31,7 @@
             <circle cx="11" cy="11" r="7"></circle>
             <path d="M20 20l-3.5-3.5"></path>
           </svg>
-          <input type="search" id="searchInput" placeholder="搜索城市、演出、路透或周边" autocomplete="off" />
+          <input type="search" id="searchInput" placeholder="搜索艺人、开票、周边、路演" autocomplete="off" />
         </div>
 
         <button class="icon-btn" id="addEventBtn" title="记录日程" aria-label="记录日程">
@@ -43,7 +47,7 @@
           </svg>
         </button>
 
-        <button class="icon-btn" id="settingsBtn" title="数据源设置" aria-label="数据源设置">
+        <button class="icon-btn" id="settingsBtn" title="数据源与账号设置" aria-label="数据源与账号设置">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
             <path d="M4 7h16M4 17h16"></path>
             <circle cx="9" cy="7" r="2.2" fill="var(--bg)"></circle>
@@ -52,25 +56,48 @@
         </button>
       </div>
     </div>
+
+    <!-- GLOBAL GROUP & ARTIST FILTER RIBBON -->
+    <div class="roster-bar">
+      <div class="roster-bar-inner">
+        <div class="roster-group-row">
+          <div class="group-tabs" id="groupFilters" role="tablist" aria-label="团体筛选">
+            <button class="group-tab is-active" data-group="全部">全部关注</button>
+            <button class="group-tab" data-group="0713"><span class="gdot gdot-0713"></span>0713 再就业男团</button>
+            <button class="group-tab" data-group="十个勤天"><span class="gdot gdot-sgqt"></span>十个勤天</button>
+          </div>
+          <div class="roster-right-tools">
+            <button class="star-filter-btn" id="starredOnlyBtn" title="仅看星标常用艺人">
+              <span class="star-glyph">★</span>
+              <span>常用星标</span>
+            </button>
+            <span class="sync-stamp-top" id="syncStampTop"></span>
+          </div>
+        </div>
+        <div class="member-strip" id="memberStrip" aria-label="成员筛选"></div>
+      </div>
+    </div>
   </header>
 
   <main class="container">
     <!-- VIEW: SCHEDULE -->
     <section class="view is-active" id="view-schedule">
+      <div id="radarMount"></div>
       <div id="spotlightMount"></div>
-      <div id="ticketNoticeMount"></div>
 
       <div class="filter-bar">
         <div class="pill-group" id="categoryFilters">
           <button class="pill is-active" data-cat="全部">全部</button>
-          <button class="pill" data-cat="演出">演出</button>
           <button class="pill" data-cat="开票">开票</button>
+          <button class="pill" data-cat="周边预售">周边预售</button>
+          <button class="pill" data-cat="路演">路演</button>
+          <button class="pill" data-cat="演出">演出</button>
+          <button class="pill" data-cat="活动">活动</button>
           <button class="pill" data-cat="综艺">综艺</button>
           <button class="pill" data-cat="音乐">音乐</button>
           <button class="pill" data-cat="直播">直播</button>
           <button class="pill" data-cat="路透">路透</button>
           <button class="pill" data-cat="物料">物料</button>
-          <button class="pill" data-cat="周边">周边</button>
           <button class="pill" data-cat="商务">商务</button>
         </div>
 
@@ -83,30 +110,37 @@
       <div id="scheduleTimeline" class="timeline"></div>
     </section>
 
-    <!-- VIEW: LIVE FEED (RICH MEDIA) -->
+    <!-- VIEW: LIVE FEED -->
     <section class="view" id="view-feed">
       <div class="feed-toolbar">
         <div class="filter-bar feed-filter-row">
           <div class="pill-group" id="platformFilters">
             <button class="pill is-active" data-platform="全部">全部平台</button>
             <button class="pill" data-platform="微博">微博</button>
+            <button class="pill" data-platform="猫眼">猫眼</button>
             <button class="pill" data-platform="小红书">小红书</button>
+            <button class="pill" data-platform="网易云">网易云</button>
+            <button class="pill" data-platform="新闻">新闻</button>
             <button class="pill" data-platform="票务">票务</button>
-            <button class="pill" data-platform="全网">全网</button>
           </div>
-          <span class="sync-stamp" id="syncStamp"></span>
+          <div class="feed-right-tools">
+            <button class="pill-sm" id="feedUrgentBtn" data-urgent="0">仅看重要节点</button>
+            <span class="sync-stamp" id="syncStamp"></span>
+          </div>
         </div>
 
         <div class="pill-group pill-group-subtle" id="feedCategoryFilters">
           <button class="pill-sm is-active" data-fcat="全部">全部内容</button>
-          <button class="pill-sm" data-fcat="演出">演出</button>
           <button class="pill-sm" data-fcat="开票">开票</button>
+          <button class="pill-sm" data-fcat="周边预售">周边预售</button>
+          <button class="pill-sm" data-fcat="路演">路演</button>
+          <button class="pill-sm" data-fcat="演出">演出</button>
+          <button class="pill-sm" data-fcat="活动">活动</button>
           <button class="pill-sm" data-fcat="综艺">综艺</button>
           <button class="pill-sm" data-fcat="音乐">音乐</button>
           <button class="pill-sm" data-fcat="直播">直播</button>
           <button class="pill-sm" data-fcat="路透">路透</button>
           <button class="pill-sm" data-fcat="物料">物料</button>
-          <button class="pill-sm" data-fcat="周边">周边</button>
           <button class="pill-sm" data-fcat="商务">商务</button>
         </div>
       </div>
@@ -144,11 +178,50 @@
         <aside class="calendar-aside">
           <div class="aside-head">
             <h3 id="calendarSideTitle">本月日程</h3>
-            <a class="text-link" href="/api/calendar.ics">导出全部 .ics</a>
+            <div class="aside-ics-links">
+              <button class="text-link" id="exportFilteredIcsBtn">导出当前 .ics</button>
+              <a class="text-link" href="/api/calendar.ics">导出全部</a>
+            </div>
           </div>
           <div id="calendarSideList" class="aside-list"></div>
         </aside>
       </div>
+    </section>
+
+    <!-- VIEW: ACCOUNTS MATRIX -->
+    <section class="view" id="view-accounts">
+      <div class="accounts-hero" id="accountsHero"></div>
+
+      <div class="feed-toolbar">
+        <div class="filter-bar feed-filter-row">
+          <div class="pill-group" id="accPlatformFilters">
+            <button class="pill is-active" data-acc-platform="全部">全部平台</button>
+            <button class="pill" data-acc-platform="微博">微博</button>
+            <button class="pill" data-acc-platform="小红书">小红书</button>
+            <button class="pill" data-acc-platform="抖音">抖音</button>
+            <button class="pill" data-acc-platform="B站">B站</button>
+            <button class="pill" data-acc-platform="网易云">网易云</button>
+            <button class="pill" data-acc-platform="QQ音乐">QQ音乐</button>
+            <button class="pill" data-acc-platform="猫眼">猫眼</button>
+            <button class="pill" data-acc-platform="大麦">大麦</button>
+            <button class="pill" data-acc-platform="商城">商城</button>
+          </div>
+        </div>
+
+        <div class="pill-group pill-group-subtle" id="accRoleFilters">
+          <button class="pill-sm is-active" data-acc-role="全部">全部角色</button>
+          <button class="pill-sm" data-acc-role="本人">本人</button>
+          <button class="pill-sm" data-acc-role="工作室">工作室</button>
+          <button class="pill-sm" data-acc-role="团体官号">团体官号</button>
+          <button class="pill-sm" data-acc-role="周边/IP">周边/IP</button>
+          <button class="pill-sm" data-acc-role="后援/行程">后援/行程</button>
+          <button class="pill-sm" data-acc-role="票务">票务</button>
+          <button class="pill-sm" data-acc-role="音乐">音乐</button>
+          <button class="pill-sm" data-acc-role="商城">商城</button>
+        </div>
+      </div>
+
+      <div id="accountsMount" class="accounts-sections"></div>
     </section>
   </main>
 
@@ -199,9 +272,31 @@
         </button>
       </div>
       <form id="addEventForm" class="modal-form">
+        <div class="field-row">
+          <label class="field">
+            <span>关联艺人 / 团体</span>
+            <select name="artist_id" id="addEventArtistSelect"></select>
+          </label>
+          <label class="field">
+            <span>分类</span>
+            <select name="category">
+              <option value="开票">开票</option>
+              <option value="周边预售">周边预售</option>
+              <option value="路演">路演</option>
+              <option value="演出" selected>演出</option>
+              <option value="活动">活动</option>
+              <option value="综艺">综艺</option>
+              <option value="音乐">音乐</option>
+              <option value="直播">直播</option>
+              <option value="路透">路透</option>
+              <option value="物料">物料</option>
+              <option value="商务">商务</option>
+            </select>
+          </label>
+        </div>
         <label class="field">
           <span>标题</span>
-          <input type="text" name="title" required placeholder="演出、路透、物料、呆呆鸟周边或线下应援" />
+          <input type="text" name="title" required placeholder="开票、周边预售、路演、演唱会或线下活动" />
         </label>
         <div class="field-row">
           <label class="field">
@@ -213,49 +308,40 @@
             <input type="time" name="event_time" />
           </label>
           <label class="field">
-            <span>分类</span>
-            <select name="category">
-              <option value="演出">演出</option>
-              <option value="开票">开票</option>
-              <option value="综艺">综艺</option>
-              <option value="音乐">音乐</option>
-              <option value="直播">直播</option>
-              <option value="路透">路透</option>
-              <option value="物料">物料</option>
-              <option value="周边">周边</option>
-              <option value="商务">商务</option>
-            </select>
+            <span>城市</span>
+            <input type="text" name="city" placeholder="杭州 / 佛山 / 线上" />
           </label>
         </div>
         <div class="field-row">
           <label class="field">
-            <span>城市</span>
-            <input type="text" name="city" placeholder="佛山 / 线上" />
+            <span>场馆或平台</span>
+            <input type="text" name="venue" placeholder="场馆名称、官方商城或平台" />
           </label>
           <label class="field">
-            <span>场馆或平台</span>
-            <input type="text" name="venue" placeholder="场馆名称或平台" />
+            <span>状态标签</span>
+            <input type="text" name="sale_status" placeholder="即将开票 / 预售中 / 路演官宣" />
           </label>
         </div>
         <div class="field-row">
           <label class="field">
             <span>来源平台</span>
             <select name="source_platform">
-              <option value="小红书">小红书</option>
               <option value="微博">微博</option>
+              <option value="小红书">小红书</option>
+              <option value="猫眼">猫眼</option>
               <option value="票务">票务</option>
               <option value="手动记录">手动记录</option>
             </select>
           </label>
           <label class="field">
-            <span>原文或购票链接</span>
+            <span>购票 / 预售 / 原文链接</span>
             <input type="url" name="source_url" placeholder="https://..." />
           </label>
         </div>
         <input type="hidden" name="cover_url" />
         <label class="field">
           <span>备注</span>
-          <textarea name="description" rows="3" placeholder="票价、检票时间、无料发放地点等"></textarea>
+          <textarea name="description" rows="3" placeholder="票价、预售规则、路演地点或无料发放信息"></textarea>
         </label>
         <div class="modal-footer">
           <button type="button" class="btn-ghost" data-close-modal="addModalBackdrop">取消</button>
@@ -265,11 +351,11 @@
     </div>
   </div>
 
-  <!-- SETTINGS MODAL -->
+  <!-- SETTINGS MODAL (LOCAL MODE) -->
   <div class="modal-backdrop" id="settingsModalBackdrop" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
       <div class="modal-header">
-        <h3 id="settingsModalTitle">数据源</h3>
+        <h3 id="settingsModalTitle">数据源与账号管理</h3>
         <button class="icon-btn-sm" data-close-modal="settingsModalBackdrop" aria-label="关闭">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
             <path d="M6 6l12 12M18 6L6 18"></path>
@@ -277,31 +363,87 @@
         </button>
       </div>
       <form id="settingsForm" class="modal-form">
+        <div class="settings-section-title">云端免登录自动采集源</div>
         <div class="toggle-list">
           <label class="toggle-row">
-            <span>微博 · 张远工作室</span>
-            <input type="checkbox" name="weibo_studio" />
+            <span>微博 · 新浪移动镜像（32 个已核验官号/本人/工作室）</span>
+            <input type="checkbox" name="weibo_sina" />
           </label>
           <label class="toggle-row">
-            <span>微博 · 呆呆鸟的朋友们</span>
-            <input type="checkbox" name="weibo_daidai" />
+            <span>猫眼演出 · 全员实时票务与音乐节监测</span>
+            <input type="checkbox" name="maoyan" />
           </label>
           <label class="toggle-row">
-            <span>微博 · 元宝信箱</span>
-            <input type="checkbox" name="weibo_fans" />
+            <span>网易云音乐 · 全员最新单曲与专辑</span>
+            <input type="checkbox" name="netease" />
           </label>
+          <label class="toggle-row">
+            <span>全网新闻 RSS · 开票 / 周边预售 / 路演聚合</span>
+            <input type="checkbox" name="news_rss" />
+          </label>
+        </div>
+
+        <div class="settings-section-title">小红书本机安全抓取（按需手动触发，防个人账号风控）</div>
+        <div class="toggle-list">
           <div class="toggle-row toggle-row-action">
             <label class="toggle-inline">
               <input type="checkbox" name="xhs_browser" />
-              <span>小红书 · 本机浏览器自动抓取</span>
+              <span>启用小红书本机浏览器抓取（单次上限 12 页）</span>
             </label>
-            <button type="button" class="btn-chip" id="xhsLoginBtn">扫码登录</button>
+            <div class="xhs-btn-group">
+              <button type="button" class="btn-chip" id="xhsLoginBtn">扫码登录</button>
+              <button type="button" class="btn-chip btn-chip-solid" id="xhsSyncNowBtn">同步小红书</button>
+            </div>
           </div>
         </div>
 
+        <div class="settings-section-title">已启用同步主体（修改会同步写回 artists.json）</div>
+        <div class="artist-toggle-grid" id="settingsArtistToggles"></div>
+
+        <div class="settings-section-title">补充自定义官方账号入口（写回 artists.json）</div>
+        <div class="field-row">
+          <label class="field">
+            <span>主体</span>
+            <select id="newAccArtist"></select>
+          </label>
+          <label class="field">
+            <span>平台</span>
+            <select id="newAccPlatform">
+              <option value="小红书">小红书</option>
+              <option value="抖音">抖音</option>
+              <option value="B站">B站</option>
+              <option value="微博">微博</option>
+              <option value="商城">商城</option>
+              <option value="大麦">大麦</option>
+              <option value="QQ音乐">QQ音乐</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>角色</span>
+            <select id="newAccRole">
+              <option value="本人">本人</option>
+              <option value="工作室">工作室</option>
+              <option value="周边/IP">周边/IP</option>
+              <option value="后援/行程">后援/行程</option>
+              <option value="商城">商城</option>
+            </select>
+          </label>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span>账号名称</span>
+            <input type="text" id="newAccName" placeholder="如：十个勤天官方商城 / 某工作室" />
+          </label>
+          <label class="field">
+            <span>主页链接</span>
+            <input type="url" id="newAccUrl" placeholder="https://..." />
+          </label>
+        </div>
+
+        <div class="settings-section-title">高级（仅存本机 SQLite，绝不提交到 Git）</div>
         <label class="field">
-          <span>小红书抓取关键词（每行一个）</span>
-          <textarea name="xhs_keywords" rows="3" placeholder="张远 行程&#10;张远 演唱会&#10;张远 路透&#10;张远 物料&#10;张远 呆呆鸟 周边"></textarea>
+          <span>可选微博 Cookie（用于解锁未收录镜像的账号）</span>
+          <input type="password" name="weibo_cookie" placeholder="可选：留空则仅使用免登录镜像" autocomplete="off" />
         </label>
 
         <label class="field">
@@ -311,8 +453,12 @@
 
         <div class="field-row">
           <label class="field field-sm">
-            <span>自动刷新（分钟）</span>
+            <span>云端源刷新间隔（分钟）</span>
             <input type="number" name="refresh_interval_minutes" min="5" max="180" value="15" />
+          </label>
+          <label class="field field-sm">
+            <span>小红书单次上限（页）</span>
+            <input type="number" name="xhs_max_pages" min="2" max="12" value="12" />
           </label>
         </div>
 

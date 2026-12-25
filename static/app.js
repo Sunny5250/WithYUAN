@@ -83,6 +83,11 @@ function esc(str) {
     .replace(/"/g, "&quot;");
 }
 
+function safeUrl(url) {
+  const s = String(url || "").trim();
+  return /^https?:\/\//i.test(s) ? s : "";
+}
+
 function proxyImg(url) {
   if (!url) return "";
   if (url.startsWith("/") || url.startsWith("./")) return url;
@@ -292,6 +297,10 @@ async function triggerRefresh() {
       return;
     }
     const res = await fetch("/api/refresh", { method: "POST" }).then((r) => r.json());
+    if (res.status === "busy") {
+      showToast("同步正在进行中，请稍候...");
+      return;
+    }
     await loadData();
     const s = res.sync || {};
     const added = (s.new_events || 0) + (s.new_feeds || 0);
@@ -307,6 +316,10 @@ async function triggerXhsSync() {
   showToast("正在使用本机浏览器安全同步小红书（上限 12 页）...");
   try {
     const res = await fetch("/api/xhs/sync", { method: "POST" }).then((r) => r.json());
+    if (res.status === "busy") {
+      showToast("另一项同步正在进行中，请稍候...");
+      return;
+    }
     await loadData();
     const xhsRep = res.sync?.sources?.xhs_browser || {};
     if (xhsRep.error) {
@@ -442,7 +455,7 @@ function renderSchedule() {
             .map((ev) => {
               const [, m, d] = ev.event_date.split("-");
               const isUrgent = (ev.priority || 0) >= 2;
-              const actionUrl = ev.action_url || ev.ticket_url;
+              const actionUrl = safeUrl(ev.action_url || ev.ticket_url);
               const btnLabel = ev.category === "周边预售" ? "去预售 ↗" : actionUrl ? "去购票 ↗" : "看详情";
               return `
                 <article class="radar-card ${isUrgent ? "is-urgent" : ""}" data-open-event="${ev.id}">
@@ -455,7 +468,7 @@ function renderSchedule() {
                     <div class="radar-card-title">${esc(ev.title)}</div>
                     <div class="radar-card-meta">${m}.${d} ${esc(ev.event_time)} ${ev.city ? "· " + esc(ev.city) : ""} ${ev.price_info ? "· " + esc(ev.price_info) : ""}</div>
                   </div>
-                  <div class="radar-card-action" onclick="event.stopPropagation()">
+                  <div class="radar-card-action">
                     <span class="radar-countdown">${formatCountdown(ev.event_date)}</span>
                     ${
                       actionUrl
@@ -485,7 +498,7 @@ function renderSchedule() {
     const [y, m, d] = spotlightEv.event_date.split("-");
     const meta = [spotlightEv.event_time, spotlightEv.venue, spotlightEv.price_info].filter(Boolean).join(" · ");
     const sgqtCls = spotlightEv.group_name === "十个勤天" ? "is-sgqt" : "";
-    const actUrl = spotlightEv.action_url || spotlightEv.ticket_url;
+    const actUrl = safeUrl(spotlightEv.action_url || spotlightEv.ticket_url);
     spotlightMount.innerHTML = `
       <article class="spotlight ${sgqtCls}" data-open-event="${spotlightEv.id}">
         <div class="spotlight-date">
@@ -502,7 +515,7 @@ function renderSchedule() {
           <h1 class="spotlight-title">${esc(spotlightEv.title)}</h1>
           ${meta ? `<div class="spotlight-meta">${esc(meta)}</div>` : ""}
         </div>
-        <div class="spotlight-actions" onclick="event.stopPropagation()">
+        <div class="spotlight-actions">
           <button class="btn-light" data-ics-event="${spotlightEv.id}">加入日历</button>
           ${
             actUrl
@@ -551,7 +564,7 @@ function renderSchedule() {
             const [, mo, da] = ev.event_date.split("-");
             const isPast = ev.event_date < today;
             const metaParts = [ev.city, ev.venue, ev.event_time, ev.price_info].filter(Boolean);
-            const actUrl = ev.action_url || ev.ticket_url;
+            const actUrl = safeUrl(ev.action_url || ev.ticket_url);
             return `
               <div class="event-row ${isPast ? "is-past" : ""}" data-open-event="${ev.id}">
                 <div class="event-date-col">
@@ -567,7 +580,7 @@ function renderSchedule() {
                   </div>
                   ${metaParts.length ? `<div class="event-meta-line">${metaParts.map(esc).join(" · ")}</div>` : ""}
                 </div>
-                <div class="event-right-col" onclick="event.stopPropagation()">
+                <div class="event-right-col">
                   <span class="source-label">
                     <span class="dot dot-${esc(ev.source_platform)}"></span>
                     ${esc(ev.source_platform)}
@@ -687,7 +700,7 @@ function renderFeed() {
               </div>
               <div class="feed-actions">
                 <button class="text-link" data-promote-feed="${f.id}">转日程</button>
-                ${f.url ? `<a class="text-link" href="${esc(f.url)}" target="_blank" rel="noopener">原文 ↗</a>` : ""}
+                ${safeUrl(f.url) ? `<a class="text-link" href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener">原文 ↗</a>` : ""}
               </div>
             </div>
           </div>
@@ -822,14 +835,37 @@ function renderAccounts() {
   }
 
   const syncSources = (state.sync && state.sync.sources) || {};
+  const maoyanByArtist = new Map();
+  for (const ev of state.events) {
+    if (ev.source_platform === "猫眼") {
+      const ids = Array.isArray(ev.artists) && ev.artists.length ? ev.artists : [ev.artist_id];
+      for (const id of ids) {
+        maoyanByArtist.set(id, (maoyanByArtist.get(id) || 0) + 1);
+      }
+    }
+  }
+
+  const withFilteredAccounts = list
+    .map((ent) => {
+      let accs = ent.accounts || [];
+      if (state.accPlatform !== "全部") {
+        accs = accs.filter((x) => x.platform === state.accPlatform);
+      }
+      if (state.accRole !== "全部") {
+        accs = accs.filter((x) => x.role === state.accRole);
+      }
+      return { ent, accs };
+    })
+    .filter((row) => row.accs.length > 0);
+
   const sections = [
-    { key: "0713", label: "0713 再就业男团", items: list.filter((a) => a.group === "0713") },
-    { key: "十个勤天", label: "十个勤天", items: list.filter((a) => a.group === "十个勤天") },
+    { key: "0713", label: "0713 再就业男团", items: withFilteredAccounts.filter((r) => r.ent.group === "0713") },
+    { key: "十个勤天", label: "十个勤天", items: withFilteredAccounts.filter((r) => r.ent.group === "十个勤天") },
   ].filter((sec) => sec.items.length > 0);
 
   const mount = document.getElementById("accountsMount");
   if (!sections.length) {
-    mount.innerHTML = `<div class="empty-state">暂无匹配账号主体</div>`;
+    mount.innerHTML = `<div class="empty-state">当前筛选条件下暂无匹配账号</div>`;
     return;
   }
 
@@ -843,15 +879,7 @@ function renderAccounts() {
         </h3>
         <div class="accounts-grid">
           ${sec.items
-            .map((ent) => {
-              let accs = ent.accounts || [];
-              if (state.accPlatform !== "全部") {
-                accs = accs.filter((x) => x.platform === state.accPlatform);
-              }
-              if (state.accRole !== "全部") {
-                accs = accs.filter((x) => x.role === state.accRole);
-              }
-              if (!accs.length) return "";
+            .map(({ ent, accs }) => {
               const isStarred = state.starred.has(ent.id);
               return `
                 <article class="artist-account-card">
@@ -875,11 +903,17 @@ function renderAccounts() {
                             : acc.sync_mode === "local_browser" || acc.sync_mode === "cookie_optional"
                             ? "sync-dot-local"
                             : "sync-dot-direct";
-                        const srcKey = acc.platform === "网易云" ? `ncm-${ent.id}` : acc.platform === "猫眼" ? "maoyan" : acc.id;
-                        const rep = syncSources[srcKey];
+                        let liveCount = 0;
+                        if (acc.platform === "猫眼") {
+                          liveCount = maoyanByArtist.get(ent.id) || 0;
+                        } else {
+                          const srcKey = acc.platform === "网易云" ? `ncm-${ent.id}` : acc.id;
+                          const rep = syncSources[srcKey];
+                          if (rep && rep.ok && rep.count > 0) liveCount = rep.count;
+                        }
                         const countBadge =
-                          acc.sync_mode === "cloud_auto" && rep && rep.ok && rep.count > 0
-                            ? `<span class="acc-count">${rep.count}</span>`
+                          acc.sync_mode === "cloud_auto" && liveCount > 0
+                            ? `<span class="acc-count">${liveCount}</span>`
                             : "";
                         const statusTitle =
                           acc.sync_mode === "cloud_auto"
@@ -887,8 +921,9 @@ function renderAccounts() {
                             : acc.sync_mode === "local_browser"
                             ? "本机浏览器抓取"
                             : "官方直达";
+                        const href = safeUrl(acc.url) || "#";
                         return `
-                          <a class="acc-chip" href="${esc(acc.url)}" target="_blank" rel="noopener" title="${statusTitle} · ${esc(acc.handle || acc.name)}">
+                          <a class="acc-chip" href="${esc(href)}" target="_blank" rel="noopener" title="${statusTitle} · ${esc(acc.handle || acc.name)}">
                             <span class="sync-dot ${dotCls}"></span>
                             <span class="acc-chip-platform">${esc(acc.platform)}</span>
                             <span class="acc-chip-name">${esc(acc.name)}</span>
@@ -958,7 +993,9 @@ function openEventDrawer(eventId) {
     ev.source_name ? ["来源", ev.source_name] : null,
   ].filter(Boolean);
 
-  const actUrl = ev.action_url || ev.ticket_url;
+  const actUrl = safeUrl(ev.action_url || ev.ticket_url);
+  const srcUrl = safeUrl(ev.source_url);
+  const canDelete = Boolean(ev.is_manual) && (!state.isStatic || String(ev.id).startsWith("local-"));
   document.getElementById("drawerBody").innerHTML = `
     ${ev.cover_url ? `<img class="drawer-cover" src="${esc(proxyImg(ev.cover_url))}" alt="" referrerpolicy="no-referrer" data-lightbox-single="${esc(ev.cover_url)}" />` : ""}
     <div>
@@ -973,8 +1010,8 @@ function openEventDrawer(eventId) {
     <div class="drawer-actions">
       <button class="btn-primary" data-ics-event="${ev.id}">加入日历 (.ics)</button>
       ${actUrl ? `<a class="btn-ghost" href="${esc(actUrl)}" target="_blank" rel="noopener">直达购票 / 预售 ↗</a>` : ""}
-      ${ev.source_url && ev.source_url !== actUrl ? `<a class="btn-ghost" href="${esc(ev.source_url)}" target="_blank" rel="noopener">查看原文 ↗</a>` : ""}
-      ${ev.is_manual ? `<button class="btn-danger" data-delete-event="${ev.id}">删除</button>` : ""}
+      ${srcUrl && srcUrl !== actUrl ? `<a class="btn-ghost" href="${esc(srcUrl)}" target="_blank" rel="noopener">查看原文 ↗</a>` : ""}
+      ${canDelete ? `<button class="btn-danger" data-delete-event="${ev.id}">删除</button>` : ""}
     </div>
   `;
 
@@ -1282,6 +1319,8 @@ function bindEvents() {
       return;
     }
 
+    if (e.target.closest("a[href]")) return;
+
     const openEv = e.target.closest("[data-open-event]");
     if (openEv) {
       openEventDrawer(openEv.dataset.openEvent);
@@ -1397,18 +1436,20 @@ function bindEvents() {
     const newName = document.getElementById("newAccName").value.trim();
     const newUrl = document.getElementById("newAccUrl").value.trim();
     if (newName && newUrl) {
+      const plat = document.getElementById("newAccPlatform").value;
+      const isXhsProfile = plat === "小红书" && newUrl.includes("/user/profile/");
       accountUpdates.push({
         artist_id: document.getElementById("newAccArtist").value,
-        platform: document.getElementById("newAccPlatform").value,
+        platform: plat,
         role: document.getElementById("newAccRole").value,
         name: newName,
         url: newUrl,
-        sync_mode: "direct_link",
+        sync_mode: isXhsProfile ? "local_browser" : "direct_link",
         is_verified_profile: true,
       });
     }
 
-    await Promise.all([
+    const [r1, r2] = await Promise.all([
       fetch("/api/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1420,6 +1461,11 @@ function bindEvents() {
         body: JSON.stringify({ enabled_map: enabledMap, account_updates: accountUpdates }),
       }),
     ]);
+
+    if (!r1.ok || !r2.ok) {
+      showToast("保存设置失败，请检查输入链接格式");
+      return;
+    }
 
     closeModal("settingsModalBackdrop");
     await triggerRefresh();

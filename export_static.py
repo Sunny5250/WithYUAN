@@ -73,40 +73,7 @@ def _select_bounded_events(events: list[dict]) -> list[dict]:
 
 
 def _select_balanced_feeds(feeds: list[dict]) -> list[dict]:
-    """Keep up to MAX_EXPORT_FEEDS while guaranteeing every artist with items retains recent coverage."""
-    if len(feeds) <= MAX_EXPORT_FEEDS:
-        return feeds
-
-    by_artist: dict[str, list[dict]] = {}
-    for fd in feeds:
-        aid = fd.get("artist_id") or "zhangyuan"
-        by_artist.setdefault(aid, []).append(fd)
-
-    selected: list[dict] = []
-    selected_uids: set[str] = set()
-
-    # Phase 1: Reserve top MIN_FEEDS_PER_ARTIST per artist (prioritizing high-priority then recency)
-    for aid, items in by_artist.items():
-        ranked = sorted(
-            items,
-            key=lambda f: (int(f.get("priority") or 0) >= 1, f.get("published_at") or ""),
-            reverse=True,
-        )
-        for fd in ranked[:MIN_FEEDS_PER_ARTIST]:
-            if fd["uid"] not in selected_uids:
-                selected.append(fd)
-                selected_uids.add(fd["uid"])
-
-    # Phase 2: Fill remaining slots by overall recency & priority
-    for fd in feeds:
-        if len(selected) >= MAX_EXPORT_FEEDS:
-            break
-        if fd["uid"] not in selected_uids:
-            selected.append(fd)
-            selected_uids.add(fd["uid"])
-
-    selected.sort(key=lambda f: (f.get("published_at") or "", int(f.get("priority") or 0)), reverse=True)
-    return selected[:MAX_EXPORT_FEEDS]
+    return db.select_balanced_feeds(feeds, limit=MAX_EXPORT_FEEDS, min_per_artist=MIN_FEEDS_PER_ARTIST)
 
 
 def export(

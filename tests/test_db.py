@@ -267,6 +267,87 @@ class TestDBUpgrade(unittest.TestCase):
         self.assertNotIn("manual-del-1", all_ev_uids)
         self.assertIn("xhsb-note-001", all_fd_uids)
 
+    def test_maoyan_overwrites_sina_action_url_and_manual_events_not_dropped_and_tombstones_hold(self):
+        db.init_db()
+        # 1. Existing Weibo event with sina action_url gets overwritten by Maoyan ticket URL
+        self.assertTrue(
+            db.upsert_event(
+                {
+                    "uid": "wb-show-1",
+                    "title": "苏醒杭州演唱会",
+                    "category": "演出",
+                    "event_date": "2027-04-01",
+                    "city": "杭州",
+                    "action_url": "https://www.sina.cn/news/detail/123.html",
+                    "source_platform": "微博",
+                    "group_name": "0713",
+                    "artist_id": "suxing",
+                    "artist_name": "苏醒",
+                    "artists": ["suxing"],
+                }
+            )
+        )
+        db.upsert_event(
+            {
+                "uid": "maoyan-777",
+                "title": "苏醒巡回演唱会杭州站",
+                "category": "开票",
+                "event_date": "2027-04-01",
+                "city": "杭州",
+                "ticket_url": "https://show.maoyan.com/qqw#/detail/777",
+                "action_url": "https://show.maoyan.com/qqw#/detail/777",
+                "sale_status": "售票中",
+                "source_platform": "猫眼",
+                "group_name": "0713",
+                "artist_id": "suxing",
+                "artist_name": "苏醒",
+                "artists": ["suxing"],
+                "priority": 2,
+            }
+        )
+        sx = [e for e in db.list_events(artist_id="suxing") if e["event_date"] == "2027-04-01"]
+        self.assertEqual(len(sx), 1)
+        self.assertEqual(sx[0]["action_url"], "https://show.maoyan.com/qqw#/detail/777")
+
+        # 2. Manual event on same day/city is NOT silently dropped
+        self.assertTrue(
+            db.upsert_event(
+                {
+                    "uid": "manual-sx-hz-note",
+                    "title": "苏醒杭州站个人抢票提醒",
+                    "category": "开票",
+                    "event_date": "2027-04-01",
+                    "city": "杭州",
+                    "group_name": "0713",
+                    "artist_id": "suxing",
+                    "artist_name": "苏醒",
+                    "artists": ["suxing"],
+                    "is_manual": 1,
+                }
+            )
+        )
+        sx_after = [e for e in db.list_events(artist_id="suxing") if e["event_date"] == "2027-04-01"]
+        self.assertEqual(len(sx_after), 2)
+
+        # 3. Deleted non-manual event does NOT resurrect on next upsert_event
+        self.assertTrue(db.delete_event(sx[0]["id"]))
+        self.assertFalse(
+            db.upsert_event(
+                {
+                    "uid": "wb-show-1",
+                    "title": "苏醒杭州演唱会",
+                    "category": "演出",
+                    "event_date": "2027-04-01",
+                    "city": "杭州",
+                    "group_name": "0713",
+                    "artist_id": "suxing",
+                    "artist_name": "苏醒",
+                    "artists": ["suxing"],
+                }
+            )
+        )
+        self.assertNotIn("wb-show-1", {e["uid"] for e in db.list_events()})
+
 
 if __name__ == "__main__":
     unittest.main()

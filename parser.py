@@ -18,7 +18,7 @@ CITIES = [
 ]
 
 VENUE_RE = re.compile(
-    r"([\u4e00-\u9fa5A-Za-z0-9]{2,18}(?:体育场|体育馆|体育中心|大剧院|演艺中心|音乐厅|会展中心|奥体中心|大舞台|Livehouse|LIVEHOUSE|艺术中心|博览中心))"
+    r"([\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z0-9]{1,17}(?:体育场|体育馆|体育中心|大剧院|演艺中心|音乐厅|会展中心|奥体中心|大舞台|Livehouse|LIVEHOUSE|艺术中心|博览中心))"
 )
 
 PRICE_RE = re.compile(r"(\d{2,4}(?:[/、,\-\s~～]+\d{2,4}){1,6})\s*元?")
@@ -33,10 +33,18 @@ PRESALE_TERMS = ("预售", "开售", "上新", "发售", "开抢", "限量", "�
 
 TICKET_TERMS = ("开票", "二开", "抢票", "售票", "大麦", "猫眼", "纷玩岛", "票星球", "秀动")
 
-LUHU_NOISE_TERMS = (
-    "路虎", "揽胜", "卫士", "极光", "发现运动", "发现神行", "越野车", "越野",
-    "suv", "捷豹", "车型", "试驾", "4s店", "落地价", "购置税", "油耗",
-    "变速箱", "发动机", "经销商", "汽车之家", "懂车帝", "插混", "新能源车",
+LUHU_HARD_NOISE = (
+    "路虎", "揽胜", "发现运动", "发现神行", "越野车", "suv", "捷豹", "车型",
+    "试驾", "4s店", "落地价", "购置税", "油耗", "变速箱", "发动机", "经销商",
+    "汽车之家", "懂车帝", "插混", "新能源车",
+)
+
+LUHU_SOFT_NOISE = ("卫士", "极光", "越野", "降价")
+
+LUHU_STRONG_ENT = (
+    "陆虎ing", "陆虎工作室", "像你这样的朋友", "快乐再出发", "快乐老友记",
+    "此生要去的100个地方", "再就业男团", "0713", "演唱会", "巡演", "音乐节",
+    "单曲", "专辑", "歌手", "陆虎[超话]",
 )
 
 SUXING_NOISE_TERMS = (
@@ -51,8 +59,8 @@ LIHAO_NOISE_TERMS = (
 
 ENT_SIGNALS = (
     "演唱会", "巡演", "音乐节", "歌手", "专辑", "单曲", "新歌", "综艺", "录制",
-    "路演", "见面会", "开票", "周边", "种地吧", "十个勤天", "0713", "再就业男团",
-    "厚米团", "快乐再出发", "快乐老友记", "舞台", "直播", "工作室", "跨年", "晚会",
+    "路演", "见面会", "开票", "种地吧", "十个勤天", "0713", "再就业男团",
+    "厚米团", "快乐再出发", "快乐老友记", "舞台", "工作室", "跨年", "晚会",
     "陆虎ing", "苏醒allensu", "后援会", "超话", "粉丝", "打歌", "mv",
 )
 
@@ -78,7 +86,9 @@ def is_noise_for_artist(text: str, artist_id: str) -> bool:
     has_ent = any(sig in low for sig in ENT_SIGNALS)
 
     if artist_id == "luhu":
-        if any(t in low for t in LUHU_NOISE_TERMS):
+        if any(t in low for t in LUHU_HARD_NOISE):
+            return True
+        if any(t in low for t in LUHU_SOFT_NOISE) and not any(s in low for s in LUHU_STRONG_ENT):
             return True
     elif artist_id == "suxing":
         if any(t in low for t in SUXING_NOISE_TERMS) and not has_ent:
@@ -139,7 +149,7 @@ def match_artists(
             matched_ids.insert(0, default_artist_id)
 
     if not matched_ids:
-        return "0713", "zhangyuan", "张远", ["zhangyuan"]
+        return "", "", "", []
 
     groups_seen = {by_id[aid]["group"] for aid in matched_ids if aid in by_id}
     if len(groups_seen) > 1:
@@ -227,9 +237,14 @@ def detect_media_type(text: str, explicit_type: str = "") -> str:
     return "图文"
 
 
-def extract_date_time(text: str, fallback_year: int | None = None) -> tuple[str, str]:
+def extract_date_time(
+    text: str,
+    fallback_year: int | None = None,
+    fallback_month: int | None = None,
+) -> tuple[str, str]:
     now = datetime.now()
     ref_year = fallback_year or now.year
+    ref_month = fallback_month or now.month
 
     m = re.search(r"(202[5-9])\s*[年./\-]\s*(\d{1,2})\s*[月./\-]\s*(\d{1,2})\s*日?", text)
     if m:
@@ -237,13 +252,19 @@ def extract_date_time(text: str, fallback_year: int | None = None) -> tuple[str,
         if 1 <= mo <= 12 and 1 <= d <= 31:
             return f"{y:04d}-{mo:02d}-{d:02d}", _extract_time(text)
 
+    # Check if text contains an explicit campaign/tour year like '2026荒芜之境'
+    explicit_years = [int(y) for y in re.findall(r"(?<!\d)(202[5-9])(?!\d)", text)]
+
     m = re.search(r"(?<!\d)(\d{1,2})\s*[月/]\s*(\d{1,2})\s*日?(?!\d)", text)
     if m:
         mo, d = int(m.group(1)), int(m.group(2))
         if 1 <= mo <= 12 and 1 <= d <= 31:
-            y = ref_year
-            if now.month >= 10 and mo <= 4:
-                y = ref_year + 1
+            if ref_month >= 10 and mo <= 4 and not (explicit_years and max(explicit_years) <= ref_year and ref_month < 10):
+                y = max(explicit_years) if (explicit_years and max(explicit_years) > ref_year) else (ref_year + 1)
+            elif explicit_years and min(explicit_years) <= ref_year:
+                y = max(explicit_years) if max(explicit_years) <= ref_year + 1 else ref_year
+            else:
+                y = ref_year
             return f"{y:04d}-{mo:02d}-{d:02d}", _extract_time(text)
 
     return "", ""
@@ -288,8 +309,9 @@ def extract_venue(text: str) -> str:
 
 def clean_title(raw_title: str, content: str, category: str, city: str, artist_name: str = "") -> str:
     title = (raw_title or "").strip()
+    title = re.sub(r"^#[^#]{1,20}\[超话\]#\s*", "", title).strip()
     title = re.sub(r"\s*[-|_—]\s*(新浪|搜狐|网易|百度|本地宝|腾讯|小红书|澎湃|头条|新华网|凤凰网).*$", "", title).strip()
-    if title and 4 <= len(title) <= 52:
+    if title and 4 <= len(title) <= 52 and not title.startswith("来自"):
         return title
 
     cleaned = re.sub(r"#[^#]{1,22}#", " ", content)
@@ -305,6 +327,22 @@ def clean_title(raw_title: str, content: str, category: str, city: str, artist_n
     return first_sentence[:38] or f"{prefix}{category}动态"
 
 
+def _extract_action_date_time(
+    text: str,
+    category: str,
+    fallback_year: int | None,
+    fallback_month: int | None,
+) -> tuple[str, str]:
+    """For ticket/presale posts mentioning both show date and sale date, prefer the sale date."""
+    if category in ("开票", "周边预售"):
+        m_trig = re.search(r"(?:开票时间|预售时间|开售时间|抢票时间|再次开票|正式开票|开启预售|二开时间)[^。！!\n]{0,48}", text)
+        if m_trig:
+            d, t = extract_date_time(m_trig.group(0), fallback_year=fallback_year, fallback_month=fallback_month)
+            if d:
+                return d, t
+    return extract_date_time(text, fallback_year=fallback_year, fallback_month=fallback_month)
+
+
 def extract_event_from_feed(feed: dict, artists: list[dict] | None = None) -> dict | None:
     full_text = f"{feed.get('title', '')} {feed.get('content', '')}".strip()
     default_artist_id = str(feed.get("artist_id") or "").strip()
@@ -314,11 +352,9 @@ def extract_event_from_feed(feed: dict, artists: list[dict] | None = None) -> di
     group_name, artist_id, artist_name, matched_ids = match_artists(
         full_text, default_artist_id=default_artist_id, artists=artists
     )
-    if is_noise_for_artist(full_text, artist_id):
+    if not artist_id or not matched_ids:
         return None
-
-    # Require explicit mention of at least one tracked entity unless already from verified artist account
-    if not default_artist_id and not matched_ids:
+    if is_noise_for_artist(full_text, artist_id):
         return None
 
     schedule_signals = (
@@ -332,11 +368,16 @@ def extract_event_from_feed(feed: dict, artists: list[dict] | None = None) -> di
 
     pub = feed.get("published_at", "")
     ref_year = None
-    m_pub = re.match(r"(202[5-9])", pub)
+    ref_month = None
+    m_pub = re.match(r"(202[5-9])-(\d{2})", pub)
     if m_pub:
         ref_year = int(m_pub.group(1))
+        ref_month = int(m_pub.group(2))
 
-    event_date, event_time = extract_date_time(full_text, fallback_year=ref_year)
+    category = classify_category(full_text)
+    event_date, event_time = _extract_action_date_time(
+        full_text, category, fallback_year=ref_year, fallback_month=ref_month
+    )
     if not event_date:
         if any(k in full_text for k in ("今晚", "今日", "今天")) and re.match(r"\d{4}-\d{2}-\d{2}", pub):
             event_date = pub[:10]
@@ -344,7 +385,6 @@ def extract_event_from_feed(feed: dict, artists: list[dict] | None = None) -> di
         else:
             return None
 
-    category = classify_category(full_text)
     city = extract_city(full_text)
     venue = extract_venue(full_text)
     price_m = PRICE_RE.search(full_text)
@@ -352,9 +392,12 @@ def extract_event_from_feed(feed: dict, artists: list[dict] | None = None) -> di
     title = clean_title(feed.get("title", ""), feed.get("content", ""), category, city, artist_name=artist_name)
 
     ticket_url = ""
-    action_url = feed.get("url", "")
-    if any(k in full_text for k in ("大麦", "猫眼", "开票", "抢票", "购票")):
+    action_url = ""
+    if "大麦" in full_text and any(k in full_text for k in ("开票", "抢票", "预售", "购票", "售票")):
         ticket_url = "https://www.damai.cn/"
+        action_url = ticket_url
+    elif "猫眼" in full_text and any(k in full_text for k in ("开票", "抢票", "预售", "购票", "售票")):
+        ticket_url = "https://show.maoyan.com/"
         action_url = ticket_url
 
     sale_status = ""

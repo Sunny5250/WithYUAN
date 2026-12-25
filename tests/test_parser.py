@@ -99,6 +99,65 @@ class TestMultiArtistParser(unittest.TestCase):
         }
         self.assertIsNone(parser.extract_event_from_feed(feed_car))
 
+    def test_pinned_old_post_does_not_bump_into_future_year(self):
+        feed_pinned = {
+            "platform": "微博",
+            "author": "陈楚生工作室",
+            "title": "#陈楚生2026荒芜之境首站上海官宣# 4月11日-12日上海体育场",
+            "content": "#陈楚生2026荒芜之境首站上海官宣# 4月11日-12日上海体育场正式官宣开票",
+            "url": "https://www.sina.cn/media/5448924854",
+            "published_at": "2026-02-15 10:00",
+            "artist_id": "chenchusheng",
+            "artist_name": "陈楚生",
+            "group_name": "0713",
+        }
+        ev = parser.extract_event_from_feed(feed_pinned)
+        self.assertIsNotNone(ev)
+        self.assertEqual(ev["event_date"], "2026-04-11")
+
+    def test_ticket_drop_date_takes_precedence_over_concert_date(self):
+        feed_ticket = {
+            "platform": "微博",
+            "author": "种地吧蒋敦豪",
+            "title": "巡演杭州站官宣",
+            "content": "演出时间是 01月30日，在杭州！！！ 开票时间是 01月05日，12:00 大麦开票",
+            "url": "https://www.sina.cn/media/2821291057",
+            "published_at": "2026-12-24 18:00",
+            "artist_id": "jiangdunhao",
+            "artist_name": "蒋敦豪",
+            "group_name": "十个勤天",
+        }
+        ev = parser.extract_event_from_feed(feed_ticket)
+        self.assertIsNotNone(ev)
+        self.assertEqual(ev["category"], "开票")
+        self.assertEqual(ev["event_date"], "2027-01-05")
+        self.assertEqual(ev["event_time"], "12:00")
+
+    def test_venue_does_not_capture_time_digits_and_action_url_not_sina(self):
+        self.assertEqual(parser.extract_venue("12月31日19:30衢州市体育中心见"), "衢州市体育中心")
+        feed_gala = {
+            "platform": "微博",
+            "author": "王铮亮工作室",
+            "title": "2026B站跨年晚会",
+            "content": "12月31日19:30，相聚#2026B站跨年晚会#，一同与@王铮亮 迎接2027",
+            "url": "https://www.sina.cn/media/8010785141",
+            "published_at": "2026-12-24 12:00",
+            "artist_id": "wangzhengliang",
+            "artist_name": "王铮亮",
+            "group_name": "0713",
+        }
+        ev = parser.extract_event_from_feed(feed_gala)
+        self.assertIsNotNone(ev)
+        self.assertEqual(ev["action_url"], "")
+
+    def test_unmatched_text_does_not_default_to_zhangyuan_and_homonym_guards(self):
+        grp, aid, aname, ids = parser.match_artists("今天天气晴朗适合出门散步")
+        self.assertEqual(ids, [])
+        self.assertEqual(aid, "")
+        self.assertTrue(parser.is_noise_for_artist("中超直播：国足门将李昊扑救点球", "lihao"))
+        self.assertTrue(parser.is_noise_for_artist("火山周边监测与经济苏醒报道", "suxing"))
+        self.assertFalse(parser.is_noise_for_artist("陆虎ING在快乐再出发里追极光太浪漫", "luhu"))
+
 
 if __name__ == "__main__":
     unittest.main()
