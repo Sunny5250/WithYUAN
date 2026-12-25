@@ -97,7 +97,8 @@ function renderFeed() {
   const byFeed = new Map();
   for (const event of state.events) {
     if (event.uid) byFeed.set(`feed-${event.uid}`, event);
-    for (const url of [event.source_url, event.ticket_url, event.action_url]) {
+    const reposts = (event.related || []).map(row => row.source_url);
+    for (const url of [event.source_url, event.ticket_url, event.action_url, ...reposts]) {
       const link = safeUrl(url);
       if (link && !/^https?:\/\/[^/]+\/?$/i.test(link)) byLink.set(link, event);
     }

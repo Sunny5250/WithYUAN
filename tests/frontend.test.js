@@ -182,3 +182,26 @@ test("temporary local API failures never redirect saved changes to the browser",
   await assert.rejects(app.readData());
   assert.equal(app.state.isStatic, false);
 });
+test("Weibo titles skip short links, leaving manual titles intact", () => {
+  const { eventTitle } = frontend();
+  const post = { uid: "ev-a", source_platform: "微博", category: "演出", title: "12月26日16:15 空降",
+    description: "空降《https://t.cn/example》酷狗歌曲评论区，见《情歌而已》酷狗歌曲评论区" };
+  assert.equal(eventTitle(post), "《情歌而已》酷狗歌曲评论区互动");
+  assert.equal(eventTitle({ ...post, is_manual: true }), post.title);
+  assert.equal(eventTitle({ ...post, description: "", title: "内容：跨年官宣 官微：http://t.cn/example" }), "跨年官宣");
+});
+
+test("repeated broadcast announcements keep artists, links and bookmarks without merging other sessions", () => {
+  const app = frontend();
+  const a = { uid: "ev-a", source_platform: "微博", title: "相约《迎新跨年晚会》", artist_id: "a",
+    event_date: "2026-12-31", event_time: "19:30", group_name: "0713", category: "活动" };
+  const b = { ...a, uid: "ev-b", artist_id: "b", group_name: "个人艺人", category: "演出", source_url: "https://weibo.com/123" };
+  const rows = app.groupAnnouncements([a, b, { ...a, event_time: "20:30" }, { ...b, is_manual: true }, { ...b, category: "开票" }]);
+  assert.equal(rows.length, 4);
+  assert.deepEqual([...rows[0].artists], ["a", "b"]);
+  assert.equal(rows[0].related[0].source_url, b.source_url);
+  assert.equal(rows[0].category, "演出");
+  assert.equal(a.category, "活动");
+  app.state.saved.add("ev-b");
+  assert.ok(app.isSaved(rows[0]));
+});

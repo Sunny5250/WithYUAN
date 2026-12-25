@@ -7,15 +7,58 @@ function eventTitle(ev) {
   const raw = (ev.title || "").trim();
   if (ev.source_platform !== "微博" || ev.is_manual || !ev.uid?.startsWith("ev-")) return raw;
   const text = ev.description || raw;
-  const work = text.match(/《([^《》]{3,40})》/);
-  const topic = [...text.matchAll(/#([^#]{4,32})#/g)].find(match => !match[1].includes("[超话]"));
+  // A repost may contain a shortened link inside the first pair of book-title brackets.
+  const work = [...text.matchAll(/《([^《》]{1,40})》/g)].find(m => !/https?:\/\//i.test(m[1]));
+  const topics = [...text.matchAll(/#([^#]{4,32})#/g)].map(m => m[1])
+    .filter(topic => !/\[超话\]|https?:\/\//i.test(topic));
+  const comment = text.match(/(?:酷狗|网易云|QQ)(?:音乐)?(?:歌曲)?评论区/);
+  if (comment && text.includes("空降")) return `${work?.[0] || ""}${comment[0]}互动`;
+  const popUp = text.match(/快闪地址[：:]\s*([^\s，。]{3,35})/);
+  if (popUp) return `${popUp[1]} · 快闪活动`;
   if (work && ["综艺", "影视", "活动", "演出"].includes(ev.category)) return work[0];
-  if (topic && raw.length > 28) return topic[1];
-  // Preserve the full announcement in the drawer and avoid visibly cut-off sentences in short rows.
-  const announcement = raw.match(/内容[：:]\s*([^（(。！#]{2,24})/);
+  const promo = text.match(/【([^\s【】]{2,25})\s*(?:新增)?宣发节奏】/);
+  if (promo) return `${promo[1]} · 宣发安排`;
+  const topic = topics.find(t => topics.includes(t + "阵容官宣")) || topics[0];
+  if (topic && raw.length > 28) return topic;
+  const announcement = raw.match(/内容[：:]\s*([^\s（(。！#：:]{2,24})/);
   if (announcement) return announcement[1].trim();
-  const first = raw.split(/[。！？]/)[0];
-  return first.length >= 10 && first.length < raw.length ? first : raw;
+  const cleaned = raw.replace(/(?:《)?https?:\/\/[^\s》]+》?/gi, "").trim();
+  const first = cleaned.split(/[。！？]/)[0];
+  return (first.length >= 10 ? first : cleaned) || `${ev.artist_name} · ${ev.category}`;
+}
+
+// Combine reposts for display only. Keep the original records, links and saved UIDs available.
+function groupAnnouncements(events) {
+  const seen = new Map();
+  const result = [];
+  for (const ev of events) {
+    const eligible = ev.source_platform === "微博" && ev.uid?.startsWith("ev-") && ev.event_time &&
+      ["演出", "活动", "综艺", "影视", "物料", "商务", "音乐", "直播"].includes(ev.category) &&
+      !ev.is_manual && !ev.ticket_url && !ev.action_url && !ev.sale_status && !ev.price_info;
+    if (!eligible) {
+      result.push(ev);
+      continue;
+    }
+    const title = eventTitle(ev);
+    const broadcast = /晚会|卫视.*(?:盛典|演唱会)/.test(title) && title.length >= 7;
+    const participants = broadcast ? "" : [...artistIds(ev)].sort().join(",");
+    const key = JSON.stringify([ev.event_date, ev.event_time, eventEnd(ev), ev.city, ev.venue, participants, title]);
+    const first = seen.get(key);
+    if (first && title.length >= 5) {
+      first.related.push(ev);
+      first.artists = [...new Set([...artistIds(first), ...artistIds(ev)])];
+      if (first.group_name !== ev.group_name) first.group_name = "跨团";
+      first.priority = Math.max(first.priority || 0, ev.priority || 0);
+      if (ev.is_featured) first.is_featured = ev.is_featured;
+      if (ev.category === "演出") first.category = ev.category;
+    } else {
+      const item = { ...ev, related: [] };
+      if (title.endsWith("评论区互动") || title.endsWith("· 快闪活动")) item.category = "活动";
+      seen.set(key, item);
+      result.push(item);
+    }
+  }
+  return result;
 }
 
 function compareEvents(a, b) {
@@ -51,7 +94,7 @@ function actionLink(action, cls) {
 }
 
 function savedKey(ev) { return ev.uid || String(ev.id); }
-function isSaved(ev) { return state.saved.has(savedKey(ev)); }
+function isSaved(ev) { return state.saved.has(savedKey(ev)) || !!ev.related?.some(item => state.saved.has(savedKey(item))); }
 
 function bookmarkButton(ev, text = false) {
   const label = isSaved(ev) ? "取消收藏" : "收藏";
@@ -64,8 +107,11 @@ function toggleBookmark(id) {
   const ev = state.events.find(e => String(e.id) === id);
   if (!ev) return;
   const next = new Set(state.saved);
-  if (isSaved(ev)) next.delete(savedKey(ev));
-  else next.add(savedKey(ev));
+  const remove = isSaved(ev);
+  for (const row of [ev, ...(ev.related || [])]) {
+    if (remove) next.delete(savedKey(row));
+    else next.add(savedKey(row));
+  }
   if (!saveList(BOOKMARK_KEY, next)) return;
   state.saved = next;
   document.querySelectorAll(`[data-save-event="${CSS.escape(id)}"]`).forEach(button => {
@@ -259,6 +305,8 @@ function openEventDrawer(id) {
     </div>
     ${cover ? `<button class="drawer-cover" aria-label="查看大图"><img src="${esc(proxyImg(cover))}" referrerpolicy="no-referrer" alt=""/></button>` : ""}
     ${ev.description && ev.description !== eventTitle(ev) ? `<p>${esc(ev.description)}</p>` : ""}
+    ${(ev.related || []).filter(row => safeUrl(row.source_url) && row.source_url !== ev.source_url)
+      .map(row => actionLink({ url: safeUrl(row.source_url), label: esc(row.source_name || "相关原文") }, "text-link related-source")).join("")}
     ${canDelete ? `<button class="btn-danger" data-delete-event="${esc(id)}">删除日程</button>` : ""}`;
   if (cover) {
     const img = $("drawerBody").querySelector(".drawer-cover");

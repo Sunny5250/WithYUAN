@@ -122,7 +122,8 @@ function matchesGlobalFilter(item, searchText) {
   if (!state.query) return true;
   // Array.filter passes its index as argument two. Only explicit strings override the default.
   const fields = typeof searchText === "string" ? searchText : [
-    item.title, item.description, item.city, item.venue, item.event_date, item.sale_status,
+    item.title, item.description, ...(item.related || []).flatMap(e => [e.title, e.description, e.source_name]),
+    item.city, item.venue, item.event_date, item.sale_status,
     item.source_name, item.source_platform, item.content, item.platform, item.author, item.tags, eventCategory(item),
     item.group_name, item.artist_name, ...ids.flatMap(id => {
       const a = state.artistMap.get(id);
@@ -169,7 +170,7 @@ function applyData(data) {
   state.artistMap = new Map(data.artists.map(a => [a.id, a]));
   $("soloFilters").innerHTML = state.artists.filter(a => a.group === "个人艺人").map(a =>
     `<button class="pill" data-select-artist="${esc(a.id)}">${esc(a.name)}</button>`).join("");
-  state.events = data.events;
+  state.events = groupAnnouncements(data.events);
   if (state.isStatic) state.events = state.events.concat(storedList(LOCAL_EVENTS_KEY));
   state.events.sort(compareEvents);
   state.feeds = data.feeds;

@@ -355,6 +355,7 @@ input[type=checkbox] { margin: 0; width: 17px; height: 17px; flex: none; }
 #drawerBody dt { color: var(--muted); flex: none; }
 .drawer-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
 .drawer-actions .btn-ghost, .drawer-actions .btn-primary { padding: 0 12px; }
+.related-source { margin-right: 16px; }
 .drawer-cover { cursor: zoom-in; display: block; width: 100%; }
 .drawer-cover img { width: 100%; display: block; max-height: 400px; object-fit: contain; border-radius: 12px; }
 #drawerBody p { color: var(--text); margin: 16px 0; line-height: 1.8; white-space: pre-wrap; }
