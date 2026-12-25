@@ -1,4 +1,4 @@
-"""WithYUAN — Local web server, image proxy, and real-time sync scheduler."""
+"""WithYUAN — Local web server, image proxy, artist config writeback, and safe background sync."""
 
 from __future__ import annotations
 
@@ -15,18 +15,8 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from db import (
-    delete_event,
-    get_event,
-    get_last_sync,
-    get_settings,
-    init_db,
-    list_events,
-    list_feeds,
-    make_uid,
-    save_settings,
-    upsert_event,
-)
+import artists as artists_mod
+import db
 from fetchers import run_sync
 from xhs_browser import has_login_profile, interactive_login, playwright_available
 
@@ -48,13 +38,13 @@ def _ics_escape(val: str) -> str:
     return (val or "").replace("\\", "\\\\").replace("\n", "\\n").replace(",", "\\,").replace(";", "\\;")
 
 
-def _build_ics(events: list[dict]) -> str:
+def _build_ics(events: list[dict], cal_name: str = "WithYUAN · 0713 × 十个勤天行程") -> str:
     lines = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
-        "PRODID:-//WithYUAN//Zhang Yuan Schedule//CN",
+        "PRODID:-//WithYUAN//0713 x SGQT Schedule//CN",
         "CALSCALE:GREGORIAN",
-        "X-WR-CALNAME:张远行程 · WithYUAN",
+        f"X-WR-CALNAME:{_ics_escape(cal_name)}",
     ]
     now_stamp = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
     for ev in events:
@@ -62,6 +52,7 @@ def _build_ics(events: list[dict]) -> str:
         if len(d) != 8:
             continue
         t = (ev.get("event_time") or "").replace(":", "")
+        artist_prefix = f"[{ev['artist_name']}] " if ev.get("artist_name") else ""
         lines.append("BEGIN:VEVENT")
         lines.append(f"UID:{ev.get('uid', ev.get('id'))}@withyuan.local")
         lines.append(f"DTSTAMP:{now_stamp}")
@@ -69,15 +60,15 @@ def _build_ics(events: list[dict]) -> str:
             lines.append(f"DTSTART;TZID=Asia/Shanghai:{d}T{t}00")
         else:
             lines.append(f"DTSTART;VALUE=DATE:{d}")
-        lines.append(f"SUMMARY:{_ics_escape(ev.get('title', '张远行程'))}")
+        lines.append(f"SUMMARY:{_ics_escape(artist_prefix + (ev.get('title') or '行程'))}")
         loc = " · ".join(p for p in [ev.get("city", ""), ev.get("venue", "")] if p)
         if loc:
             lines.append(f"LOCATION:{_ics_escape(loc)}")
         desc_parts = [ev.get("description", "")]
         if ev.get("price_info"):
             desc_parts.append(f"票价：{ev['price_info']}")
-        if ev.get("source_url"):
-            desc_parts.append(f"来源：{ev['source_url']}")
+        if ev.get("action_url") or ev.get("source_url"):
+            desc_parts.append(f"链接：{ev.get('action_url') or ev.get('source_url')}")
         lines.append(f"DESCRIPTION:{_ics_escape(' '.join(p for p in desc_parts if p))}")
         lines.append("END:VEVENT")
     lines.append("END:VCALENDAR")
@@ -115,6 +106,10 @@ class WithYUANHandler(BaseHTTPRequestHandler):
             headers["Referer"] = "https://www.sina.cn/"
         elif "xhscdn" in host or "xiaohongshu" in host:
             headers["Referer"] = f"https://www.{'xiaohongshu'}.com/"
+        elif "pipi.cn" in host or "meituan" in host:
+            headers["Referer"] = "https://show.maoyan.com/"
+        elif "126.net" in host or "163.com" in host:
+            headers["Referer"] = "https://music.163.com/"
         try:
             req = urllib.request.Request(img_url, headers=headers)
             with urllib.request.urlopen(req, timeout=10, context=_ssl_ctx) as resp:
@@ -138,13 +133,24 @@ class WithYUANHandler(BaseHTTPRequestHandler):
             self._handle_img_proxy(qs.get("url", [""])[0])
             return
 
+        if path == "/api/artists":
+            self._send_json(
+                {
+                    "artists": artists_mod.public_artists_payload(),
+                    "sync": db.get_last_sync(),
+                }
+            )
+            return
+
         if path == "/api/events":
             category = qs.get("category", [""])[0]
             q = qs.get("q", [""])[0]
+            group = qs.get("group", [""])[0]
+            artist = qs.get("artist", [""])[0]
             self._send_json(
                 {
-                    "events": list_events(category=category, query=q),
-                    "sync": get_last_sync(),
+                    "events": db.list_events(category=category, query=q, group=group, artist_id=artist),
+                    "sync": db.get_last_sync(),
                 }
             )
             return
@@ -153,10 +159,19 @@ class WithYUANHandler(BaseHTTPRequestHandler):
             platform = qs.get("platform", [""])[0]
             category = qs.get("category", [""])[0]
             q = qs.get("q", [""])[0]
+            group = qs.get("group", [""])[0]
+            artist = qs.get("artist", [""])[0]
             self._send_json(
                 {
-                    "feeds": list_feeds(platform=platform, category=category, query=q),
-                    "sync": get_last_sync(),
+                    "feeds": db.list_feeds(
+                        platform=platform,
+                        category=category,
+                        query=q,
+                        group=group,
+                        artist_id=artist,
+                        limit=350,
+                    ),
+                    "sync": db.get_last_sync(),
                 }
             )
             return
@@ -171,7 +186,8 @@ class WithYUANHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/settings":
-            cfg = get_settings()
+            cfg = db.get_settings()
+            cfg["has_weibo_cookie"] = bool(cfg.get("weibo_cookie"))
             cfg["xhs_browser_status"] = {
                 "playwright_installed": playwright_available(),
                 "logged_in": has_login_profile(),
@@ -180,7 +196,10 @@ class WithYUANHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/calendar.ics":
-            ics = _build_ics(list_events())
+            group = qs.get("group", [""])[0]
+            artist = qs.get("artist", [""])[0]
+            events = db.list_events(group=group, artist_id=artist)
+            ics = _build_ics(events)
             raw = ics.encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/calendar; charset=utf-8")
@@ -193,7 +212,7 @@ class WithYUANHandler(BaseHTTPRequestHandler):
         if path.startswith("/api/events/") and path.endswith("/ics"):
             parts = path.strip("/").split("/")
             if len(parts) == 4 and parts[2].isdigit():
-                ev = get_event(int(parts[2]))
+                ev = db.get_event(int(parts[2]))
                 if ev:
                     ics = _build_ics([ev])
                     raw = ics.encode("utf-8")
@@ -229,10 +248,22 @@ class WithYUANHandler(BaseHTTPRequestHandler):
 
         if path == "/api/refresh":
             if not _sync_lock.acquire(blocking=False):
-                self._send_json({"status": "busy", "sync": get_last_sync()})
+                self._send_json({"status": "busy", "sync": db.get_last_sync()})
                 return
             try:
-                status = run_sync()
+                status = run_sync(include_xhs=False)
+                self._send_json({"status": "ok", "sync": status})
+            finally:
+                _sync_lock.release()
+            return
+
+        if path == "/api/xhs/sync":
+            if not _sync_lock.acquire(blocking=False):
+                self._send_json({"status": "busy", "sync": db.get_last_sync()})
+                return
+            try:
+                status = run_sync(include_xhs=True)
+                db.export_local_snapshot()
                 self._send_json({"status": "ok", "sync": status})
             finally:
                 _sync_lock.release()
@@ -249,6 +280,19 @@ class WithYUANHandler(BaseHTTPRequestHandler):
                 _login_lock.release()
             return
 
+        if path == "/api/artists/config":
+            try:
+                body = self._read_json()
+                updated = artists_mod.update_artist_settings(
+                    enabled_map=body.get("enabled_map"),
+                    account_updates=body.get("account_updates"),
+                    keyword_updates=body.get("keyword_updates"),
+                )
+                self._send_json({"status": "ok", "artists": updated})
+            except Exception as e:
+                self._send_json({"error": str(e)}, 400)
+            return
+
         if path == "/api/events":
             try:
                 body = self._read_json()
@@ -257,27 +301,49 @@ class WithYUANHandler(BaseHTTPRequestHandler):
                 if not title or not event_date:
                     self._send_json({"error": "missing_fields"}, 400)
                     return
+
+                artist_map = artists_mod.get_artist_map()
+                artist_id = str(body.get("artist_id", "zhangyuan")).strip() or "zhangyuan"
+                ent = artist_map.get(artist_id) or artist_map.get("zhangyuan") or {
+                    "id": "zhangyuan",
+                    "name": "张远",
+                    "group": "0713",
+                }
+                category = str(body.get("category", "演出")).strip() or "演出"
+                priority = 2 if category in ("开票", "周边预售") else (1 if category in ("路演", "演出", "活动") else 0)
+                source_url = str(body.get("source_url", "")).strip()
+                ticket_url = str(body.get("ticket_url", "")).strip()
+                action_url = str(body.get("action_url", "")).strip() or ticket_url or source_url
+
                 ev = {
-                    "uid": make_uid("manual", event_date, title, str(time.time())),
+                    "uid": db.make_uid("manual", ent["id"], event_date, title, str(time.time())),
                     "title": title,
-                    "category": str(body.get("category", "演出")).strip() or "演出",
+                    "category": category,
                     "event_date": event_date,
                     "event_time": str(body.get("event_time", "")).strip(),
                     "end_date": str(body.get("end_date", "")).strip(),
                     "city": str(body.get("city", "")).strip(),
                     "venue": str(body.get("venue", "")).strip(),
                     "price_info": str(body.get("price_info", "")).strip(),
-                    "ticket_url": str(body.get("ticket_url", "")).strip(),
+                    "ticket_url": ticket_url,
+                    "action_url": action_url,
+                    "sale_status": str(body.get("sale_status", "")).strip(),
                     "source_platform": str(body.get("source_platform", "手动记录")).strip(),
                     "source_name": str(body.get("source_name", "个人添加")).strip(),
-                    "source_url": str(body.get("source_url", "")).strip(),
+                    "source_url": source_url,
                     "description": str(body.get("description", "")).strip(),
                     "cover_url": str(body.get("cover_url", "")).strip(),
                     "media_type": str(body.get("media_type", "图文")).strip() or "图文",
+                    "group_name": ent["group"],
+                    "artist_id": ent["id"],
+                    "artist_name": ent["name"],
+                    "artists": [ent["id"]],
+                    "priority": priority,
                     "is_featured": 0,
                     "is_manual": 1,
                 }
-                upsert_event(ev)
+                db.upsert_event(ev)
+                db.export_local_snapshot()
                 self._send_json({"status": "ok"}, 201)
             except Exception as e:
                 self._send_json({"error": str(e)}, 400)
@@ -286,7 +352,7 @@ class WithYUANHandler(BaseHTTPRequestHandler):
         if path == "/api/settings":
             try:
                 body = self._read_json()
-                updated = save_settings(body)
+                updated = db.save_settings(body)
                 self._send_json({"status": "ok", "settings": updated})
             except Exception as e:
                 self._send_json({"error": str(e)}, 400)
@@ -298,29 +364,33 @@ class WithYUANHandler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         parts = parsed.path.strip("/").split("/")
         if len(parts) == 3 and parts[0] == "api" and parts[1] == "events" and parts[2].isdigit():
-            ok = delete_event(int(parts[2]))
+            ok = db.delete_event(int(parts[2]))
+            if ok:
+                db.export_local_snapshot()
             self._send_json({"status": "ok" if ok else "not_found"}, 200 if ok else 404)
             return
         self._send_json({"error": "not_found"}, 404)
 
 
 def _background_poller() -> None:
+    """Background poller: ONLY runs cloud-safe sources (never personal XHS browser)."""
     time.sleep(2)
     while True:
         try:
             if _sync_lock.acquire(blocking=False):
                 try:
-                    run_sync()
+                    run_sync(include_xhs=False)
                 finally:
                     _sync_lock.release()
         except Exception:
             pass
-        interval = max(5, int(get_settings().get("refresh_interval_minutes", 15)))
+        interval = max(5, int(db.get_settings().get("refresh_interval_minutes", 15)))
         time.sleep(interval * 60)
 
 
 def main() -> None:
-    init_db()
+    db.init_db()
+    db.import_local_snapshot()
     t = threading.Thread(target=_background_poller, daemon=True)
     t.start()
 

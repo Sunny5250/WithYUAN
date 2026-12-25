@@ -1,0 +1,224 @@
+"""Tests for safe XHS target capping, hydrating static export, and server API endpoints."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import tempfile
+import threading
+import unittest
+import urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from unittest import mock
+
+import artists
+import db
+import export_static
+import server
+import xhs_browser
+
+
+class TestExportAndServer(unittest.TestCase):
+    def setUp(self):
+        self._td = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._td.name)
+        self.orig_db_path = db.DB_PATH
+        self.orig_data_dir = db.DATA_DIR
+        self.orig_snap_path = db.LOCAL_SNAPSHOT_PATH
+        self.orig_artists_path = artists.ARTISTS_PATH
+        self.orig_docs_dir = export_static.DOCS_DIR
+        self.orig_docs_data_dir = export_static.DOCS_DATA_DIR
+
+        db.DATA_DIR = self.tmp / "data"
+        db.DATA_DIR.mkdir(parents=True, exist_ok=True)
+        db.DB_PATH = db.DATA_DIR / "test.db"
+        db.LOCAL_SNAPSHOT_PATH = db.DATA_DIR / "local-snapshot.json"
+        artists.ARTISTS_PATH = db.DATA_DIR / "artists.json"
+        shutil.copy2(self.orig_artists_path, artists.ARTISTS_PATH)
+
+        export_static.DOCS_DIR = self.tmp / "docs"
+        export_static.DOCS_DATA_DIR = export_static.DOCS_DIR / "data"
+
+    def tearDown(self):
+        db.DB_PATH = self.orig_db_path
+        db.DATA_DIR = self.orig_data_dir
+        db.LOCAL_SNAPSHOT_PATH = self.orig_snap_path
+        artists.ARTISTS_PATH = self.orig_artists_path
+        export_static.DOCS_DIR = self.orig_docs_dir
+        export_static.DOCS_DATA_DIR = self.orig_docs_data_dir
+        self._td.cleanup()
+
+    def test_xhs_targets_cap_and_default_scope(self):
+        roster = artists.load_artists()
+        default_targets = xhs_browser.build_xhs_targets(roster, selected_ids=None, max_pages=12)
+        self.assertGreaterEqual(len(default_targets), 5)
+        self.assertLessEqual(len(default_targets), 12)
+        target_artists = {t["artist"]["id"] for t in default_targets}
+        self.assertTrue({"0713", "sgqt", "zhangyuan", "suxing", "luhu"}.issubset(target_artists))
+
+        all_ids = [a["id"] for a in roster]
+        capped = xhs_browser.build_xhs_targets(roster, selected_ids=all_ids, max_pages=12)
+        self.assertLessEqual(len(capped), 12)
+
+    def test_export_hydrates_preserves_local_snapshot_and_strips_cookies(self):
+        db.init_db()
+        db.save_settings({"weibo_cookie": "SUPER_SECRET_COOKIE_XYZ"})
+        db.upsert_event(
+            {
+                "uid": "manual-local-1",
+                "title": "陆虎线下路演活动",
+                "category": "路演",
+                "event_date": "2027-02-14",
+                "city": "成都",
+                "group_name": "0713",
+                "artist_id": "luhu",
+                "artist_name": "陆虎",
+                "artists": ["luhu"],
+                "is_manual": 1,
+                "priority": 1,
+            }
+        )
+        db.upsert_event(
+            {
+                "uid": "manual-deleted-9",
+                "title": "已删除日程",
+                "category": "活动",
+                "event_date": "2027-02-20",
+                "group_name": "0713",
+                "artist_id": "suxing",
+                "artist_name": "苏醒",
+                "artists": ["suxing"],
+                "is_manual": 1,
+            }
+        )
+        del_id = [e["id"] for e in db.list_events() if e["uid"] == "manual-deleted-9"][0]
+        db.delete_event(del_id)
+        db.upsert_feed(
+            {
+                "uid": "xhsb-local-99",
+                "platform": "小红书",
+                "category": "周边预售",
+                "author": "周边情报站",
+                "title": "十个勤天新品预售预告",
+                "content": "十个勤天新品预售预告",
+                "published_at": "2026-12-25 16:00",
+                "group_name": "十个勤天",
+                "artist_id": "sgqt",
+                "artist_name": "十个勤天",
+                "artists": ["sgqt"],
+                "priority": 2,
+            }
+        )
+        db.export_local_snapshot(db.LOCAL_SNAPSHOT_PATH)
+
+        # Simulate fresh stateless CI database with stale live site-data.json
+        db.DB_PATH = db.DATA_DIR / "ci_fresh.db"
+        stale_remote = {
+            "events": [
+                {
+                    "uid": "cloud-old-1",
+                    "title": "十个勤天跨年舞台",
+                    "category": "演出",
+                    "event_date": "2026-12-31",
+                    "city": "广州",
+                    "group_name": "十个勤天",
+                    "artist_id": "sgqt",
+                    "artist_name": "十个勤天",
+                    "artists": ["sgqt"],
+                },
+                {
+                    "uid": "manual-deleted-9",
+                    "title": "已删除日程",
+                    "category": "活动",
+                    "event_date": "2027-02-20",
+                    "group_name": "0713",
+                    "artist_id": "suxing",
+                    "artist_name": "苏醒",
+                    "artists": ["suxing"],
+                    "is_manual": 1,
+                },
+            ],
+            "feeds": [],
+        }
+
+        with mock.patch.object(export_static, "_fetch_remote_site_data", return_value=stale_remote):
+            summary = export_static.export(do_sync=False, include_xhs=False, hydrate=True)
+
+        out_file = export_static.DOCS_DATA_DIR / "site-data.json"
+        self.assertTrue(out_file.is_file())
+        raw_text = out_file.read_text(encoding="utf-8")
+        self.assertNotIn("SUPER_SECRET_COOKIE_XYZ", raw_text)
+
+        exported = json.loads(raw_text)
+        self.assertEqual(len(exported["artists"]), 18)
+        ev_uids = {e["uid"] for e in exported["events"]}
+        fd_uids = {f["uid"] for f in exported["feeds"]}
+        self.assertIn("cloud-old-1", ev_uids)
+        self.assertIn("manual-local-1", ev_uids)
+        self.assertNotIn("manual-deleted-9", ev_uids)
+        self.assertIn("xhsb-local-99", fd_uids)
+        self.assertEqual(summary["artists"], 18)
+
+    def test_server_endpoints_and_cookie_isolation(self):
+        db.init_db()
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.WithYUANHandler)
+        port = httpd.server_address[1]
+        t = threading.Thread(target=httpd.serve_forever, daemon=True)
+        t.start()
+        try:
+            base = f"http://127.0.0.1:{port}"
+            with urllib.request.urlopen(f"{base}/api/artists") as r:
+                arts_resp = json.loads(r.read().decode("utf-8"))
+            self.assertEqual(len(arts_resp["artists"]), 18)
+
+            # Save cookie via /api/settings
+            req = urllib.request.Request(
+                f"{base}/api/settings",
+                data=json.dumps({"weibo_cookie": "PRIVATE_SUB_999", "refresh_interval_minutes": 20}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req) as r:
+                self.assertEqual(r.status, 200)
+
+            # Update non-secret artist config via /api/artists/config
+            req2 = urllib.request.Request(
+                f"{base}/api/artists/config",
+                data=json.dumps(
+                    {
+                        "enabled_map": {"wangyiheng": False},
+                        "account_updates": [
+                            {
+                                "artist_id": "suxing",
+                                "name": "苏醒周边快闪",
+                                "platform": "商城",
+                                "role": "商城",
+                                "url": "https://shop.example.com/suxing",
+                                "sync_mode": "direct_link",
+                            }
+                        ],
+                    }
+                ).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req2) as r:
+                cfg_resp = json.loads(r.read().decode("utf-8"))
+            self.assertEqual(cfg_resp["status"], "ok")
+
+            artists_raw = artists.ARTISTS_PATH.read_text(encoding="utf-8")
+            self.assertNotIn("PRIVATE_SUB_999", artists_raw)
+            self.assertIn("苏醒周边快闪", artists_raw)
+
+            # Filtered ICS endpoint
+            with urllib.request.urlopen(f"{base}/api/calendar.ics?artist=zhangyuan") as r:
+                ics_text = r.read().decode("utf-8")
+            self.assertIn("BEGIN:VCALENDAR", ics_text)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+
+if __name__ == "__main__":
+    unittest.main()

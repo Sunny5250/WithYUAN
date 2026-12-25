@@ -1,14 +1,25 @@
-"""Export WithYUAN static site & JSON data into docs/ for GitHub Pages."""
+"""Hydrating static exporter for WithYUAN GitHub Pages (docs/).
+
+Zero-bot-commit persistence flow:
+1. Hydrate SQLite from the live deployed site-data.json (fallback to checked-in docs/data/site-data.json)
+   so rolling 180-day cloud history survives stateless GitHub Actions runs.
+2. Merge non-secret data/local-snapshot.json (local XHS feeds + manual events + deletion tombstones).
+3. Run live cloud-safe sync (or optional local XHS sync when --xhs is passed).
+4. Export size-bounded, artist-balanced docs/data/site-data.json with zero secrets/cookies.
+"""
 
 from __future__ import annotations
 
 import json
 import os
 import shutil
+import ssl
 import sys
-from datetime import datetime
+import urllib.request
+from datetime import datetime, timedelta
 from pathlib import Path
 
+import artists as artists_mod
 import db
 from fetchers import run_sync
 
@@ -17,48 +28,173 @@ STATIC_DIR = BASE_DIR / "static"
 DOCS_DIR = BASE_DIR / "docs"
 DOCS_DATA_DIR = DOCS_DIR / "data"
 
+DEFAULT_PAGES_DATA_URL = "https://sunny5250.github.io/WithYUAN/data/site-data.json"
+MAX_EXPORT_EVENTS = 400
+MAX_EXPORT_FEEDS = 360
+MIN_FEEDS_PER_ARTIST = 10
 
-def export(do_sync: bool = False) -> dict:
+
+def _fetch_remote_site_data() -> dict | None:
+    url = os.environ.get("PAGES_DATA_URL", DEFAULT_PAGES_DATA_URL).strip()
+    if url:
+        try:
+            ctx = ssl.create_default_context()
+            req = urllib.request.Request(
+                url,
+                headers={"User-Agent": "WithYUAN-Hydrator/1.0", "Cache-Control": "no-cache"},
+            )
+            with urllib.request.urlopen(req, timeout=10, context=ctx) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                if isinstance(data, dict) and ("events" in data or "feeds" in data):
+                    return data
+        except Exception:
+            pass
+
+    local_prev = DOCS_DATA_DIR / "site-data.json"
+    if local_prev.is_file():
+        try:
+            data = json.loads(local_prev.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            pass
+    return None
+
+
+def _select_bounded_events(events: list[dict]) -> list[dict]:
+    cutoff = (datetime.now() - timedelta(days=180)).strftime("%Y-%m-%d")
+    today = datetime.now().strftime("%Y-%m-%d")
+    upcoming = [e for e in events if (e.get("event_date") or "") >= today]
+    recent_past = [e for e in events if cutoff <= (e.get("event_date") or "") < today]
+    recent_past.sort(key=lambda e: e.get("event_date", ""), reverse=True)
+    combined = upcoming + recent_past[: max(0, MAX_EXPORT_EVENTS - len(upcoming))]
+    combined.sort(key=lambda e: (e.get("event_date", ""), -int(e.get("priority") or 0), e.get("event_time", "")))
+    return combined[:MAX_EXPORT_EVENTS]
+
+
+def _select_balanced_feeds(feeds: list[dict]) -> list[dict]:
+    """Keep up to MAX_EXPORT_FEEDS while guaranteeing every artist with items retains recent coverage."""
+    if len(feeds) <= MAX_EXPORT_FEEDS:
+        return feeds
+
+    by_artist: dict[str, list[dict]] = {}
+    for fd in feeds:
+        aid = fd.get("artist_id") or "zhangyuan"
+        by_artist.setdefault(aid, []).append(fd)
+
+    selected: list[dict] = []
+    selected_uids: set[str] = set()
+
+    # Phase 1: Reserve top MIN_FEEDS_PER_ARTIST per artist (prioritizing high-priority then recency)
+    for aid, items in by_artist.items():
+        ranked = sorted(
+            items,
+            key=lambda f: (int(f.get("priority") or 0) >= 1, f.get("published_at") or ""),
+            reverse=True,
+        )
+        for fd in ranked[:MIN_FEEDS_PER_ARTIST]:
+            if fd["uid"] not in selected_uids:
+                selected.append(fd)
+                selected_uids.add(fd["uid"])
+
+    # Phase 2: Fill remaining slots by overall recency & priority
+    for fd in feeds:
+        if len(selected) >= MAX_EXPORT_FEEDS:
+            break
+        if fd["uid"] not in selected_uids:
+            selected.append(fd)
+            selected_uids.add(fd["uid"])
+
+    selected.sort(key=lambda f: (f.get("published_at") or "", int(f.get("priority") or 0)), reverse=True)
+    return selected[:MAX_EXPORT_FEEDS]
+
+
+def export(
+    do_sync: bool = False,
+    include_xhs: bool = False,
+    hydrate: bool = True,
+    write_snapshot: bool = False,
+) -> dict:
     db.init_db()
 
-    # Allow GitHub Actions to pass optional RSSHub URLs via env var
+    # Apply optional CI environment secrets into SQLite (never exported to JSON)
     env_rss = os.environ.get("RSSHUB_URLS", "").strip()
     if env_rss:
         urls = [u.strip() for u in env_rss.splitlines() if u.strip()]
         db.save_settings({"rsshub_urls": urls})
 
+    env_wb_cookie = os.environ.get("WEIBO_COOKIE", "").strip()
+    if env_wb_cookie:
+        db.save_settings({"weibo_cookie": env_wb_cookie})
+
+    # Apply local snapshot tombstones BEFORE hydrating remote data so deleted events never return
+    if hydrate:
+        db.import_local_snapshot()
+        remote = _fetch_remote_site_data()
+        if remote:
+            db.hydrate_from_site_data(remote)
+        # Re-apply local snapshot so local edits/XHS items always win
+        db.import_local_snapshot()
+
+    sync_status = db.get_last_sync()
     if do_sync:
-        # In CI / headless export without Playwright login, skip xhs_browser cleanly
-        run_sync()
+        sync_status = run_sync(include_xhs=include_xhs)
+
+    if write_snapshot:
+        db.export_local_snapshot()
 
     DOCS_DIR.mkdir(parents=True, exist_ok=True)
     DOCS_DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Copy all static frontend files
     for item in STATIC_DIR.iterdir():
         if item.is_file():
             shutil.copy2(item, DOCS_DIR / item.name)
 
-    # Disable Jekyll processing on GitHub Pages
     (DOCS_DIR / ".nojekyll").write_text("", encoding="utf-8")
+
+    events = _select_bounded_events(db.list_events())
+    feeds = _select_balanced_feeds(db.list_feeds(limit=1200))
+    artists_list = artists_mod.public_artists_payload()
+
+    # Strip any internal error detail containing sensitive strings from sync report
+    clean_sync = {
+        "synced_at": sync_status.get("synced_at", ""),
+        "duration_sec": sync_status.get("duration_sec", 0),
+        "fetched_total": sync_status.get("fetched_total", 0),
+        "new_feeds": sync_status.get("new_feeds", 0),
+        "new_events": sync_status.get("new_events", 0),
+        "sources_ok": sync_status.get("sources_ok", 0),
+        "sources_total": sync_status.get("sources_total", 0),
+        "sources": {
+            k: {"ok": bool(v.get("ok")), "count": int(v.get("count", 0))}
+            for k, v in (sync_status.get("sources") or {}).items()
+            if isinstance(v, dict)
+        },
+    }
 
     payload = {
         "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
-        "sync": db.get_last_sync(),
-        "events": db.list_events(),
-        "feeds": db.list_feeds(limit=150),
+        "sync": clean_sync,
+        "artists": artists_list,
+        "events": events,
+        "feeds": feeds,
     }
-    (DOCS_DATA_DIR / "site-data.json").write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    out_path = DOCS_DATA_DIR / "site-data.json"
+    out_path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     return {
-        "events": len(payload["events"]),
-        "feeds": len(payload["feeds"]),
+        "artists": len(artists_list),
+        "events": len(events),
+        "feeds": len(feeds),
+        "size_kb": round(out_path.stat().st_size / 1024, 1),
         "docs_dir": str(DOCS_DIR),
     }
 
 
 if __name__ == "__main__":
-    summary = export(do_sync="--sync" in sys.argv)
+    summary = export(
+        do_sync="--sync" in sys.argv,
+        include_xhs="--xhs" in sys.argv,
+        hydrate="--no-hydrate" not in sys.argv,
+        write_snapshot="--snapshot" in sys.argv,
+    )
     print(json.dumps(summary, ensure_ascii=False))
