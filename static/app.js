@@ -1,11 +1,43 @@
+const DEFAULT_STARRED = ["zhangyuan", "suxing", "luhu"];
+const STARRED_KEY = "withyuan_starred_artists_v2";
+const LOCAL_EVENTS_KEY = "withyuan_local_events_v2";
+const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+
+function loadStarred() {
+  try {
+    const raw = localStorage.getItem(STARRED_KEY);
+    if (!raw) return new Set(DEFAULT_STARRED);
+    const arr = JSON.parse(raw);
+    return new Set(Array.isArray(arr) ? arr : DEFAULT_STARRED);
+  } catch {
+    return new Set(DEFAULT_STARRED);
+  }
+}
+
+function saveStarred(setObj) {
+  try {
+    localStorage.setItem(STARRED_KEY, JSON.stringify(Array.from(setObj)));
+  } catch {}
+}
+
 const state = {
   isStatic: false,
   view: "schedule",
+  group: "全部",
+  artist: "全部",
+  starredOnly: false,
+  starred: loadStarred(),
   category: "全部",
   timeRange: "upcoming",
   platform: "全部",
   feedCategory: "全部",
+  feedUrgentOnly: false,
+  accPlatform: "全部",
+  accRole: "全部",
+  radarExpanded: false,
   query: "",
+  artists: [],
+  artistMap: new Map(),
   events: [],
   feeds: [],
   sync: {},
@@ -16,9 +48,6 @@ const state = {
   lightboxImages: [],
   lightboxIndex: 0,
 };
-
-const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-const LOCAL_EVENTS_KEY = "withyuan_local_events_v1";
 
 function todayISO() {
   const d = new Date();
@@ -69,7 +98,46 @@ function showToast(msg) {
   showToast._t = setTimeout(() => el.classList.remove("is-visible"), 2800);
 }
 
-/* CLIENT-SIDE ICS GENERATION (WORKS ON GITHUB PAGES & LOCAL) */
+function groupBadgeClass(groupName) {
+  if (groupName === "十个勤天") return "badge-sgqt";
+  if (groupName === "跨团") return "badge-cross";
+  return "";
+}
+
+function formatArtistLabel(item) {
+  const ids = Array.isArray(item.artists) && item.artists.length ? item.artists : item.artist_id ? [item.artist_id] : [];
+  if (ids.length <= 1) return item.artist_name || "张远";
+  const names = ids
+    .map((id) => (state.artistMap.get(id) ? state.artistMap.get(id).name : id))
+    .filter(Boolean);
+  if (names.length <= 2) return names.join(" · ");
+  return `${names.slice(0, 2).join(" · ")} +${names.length - 2}`;
+}
+
+function matchesGlobalFilter(item) {
+  const ids = Array.isArray(item.artists) && item.artists.length ? item.artists : item.artist_id ? [item.artist_id] : [];
+
+  if (state.starredOnly) {
+    if (!ids.some((id) => state.starred.has(id)) && !state.starred.has(item.artist_id)) {
+      return false;
+    }
+  }
+  if (state.artist !== "全部") {
+    if (item.artist_id !== state.artist && !ids.includes(state.artist)) {
+      return false;
+    }
+  }
+  if (state.group !== "全部") {
+    if (item.group_name === state.group) return true;
+    if (item.group_name === "跨团") {
+      return ids.some((id) => state.artistMap.get(id)?.group === state.group);
+    }
+    return false;
+  }
+  return true;
+}
+
+/* CLIENT-SIDE ICS GENERATION */
 function icsEscape(val) {
   return String(val || "")
     .replace(/\\/g, "\\\\")
@@ -83,14 +151,15 @@ function downloadICS(events, filename = "WithYUAN-Schedule.ics") {
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//WithYUAN//Zhang Yuan Schedule//CN",
+    "PRODID:-//WithYUAN//0713 x SGQT Schedule//CN",
     "CALSCALE:GREGORIAN",
-    "X-WR-CALNAME:张远行程 · WithYUAN",
+    "X-WR-CALNAME:WithYUAN · 0713 × 十个勤天行程",
   ];
   for (const ev of events) {
     const d = (ev.event_date || "").replace(/-/g, "");
     if (d.length !== 8) continue;
     const t = (ev.event_time || "").replace(/:/g, "");
+    const prefix = ev.artist_name ? `[${ev.artist_name}] ` : "";
     lines.push("BEGIN:VEVENT");
     lines.push(`UID:${ev.uid || ev.id}@withyuan`);
     lines.push(`DTSTAMP:${nowStamp}`);
@@ -99,13 +168,13 @@ function downloadICS(events, filename = "WithYUAN-Schedule.ics") {
     } else {
       lines.push(`DTSTART;VALUE=DATE:${d}`);
     }
-    lines.push(`SUMMARY:${icsEscape(ev.title || "张远行程")}`);
+    lines.push(`SUMMARY:${icsEscape(prefix + (ev.title || "行程"))}`);
     const loc = [ev.city, ev.venue].filter(Boolean).join(" · ");
     if (loc) lines.push(`LOCATION:${icsEscape(loc)}`);
     const desc = [
       ev.description || "",
       ev.price_info ? `票价：${ev.price_info}` : "",
-      ev.source_url ? `来源：${ev.source_url}` : "",
+      ev.action_url || ev.source_url ? `链接：${ev.action_url || ev.source_url}` : "",
     ]
       .filter(Boolean)
       .join(" ");
@@ -137,6 +206,23 @@ function saveLocalStoredEvents(list) {
   localStorage.setItem(LOCAL_EVENTS_KEY, JSON.stringify(list));
 }
 
+function populateArtistSelects() {
+  const addSel = document.getElementById("addEventArtistSelect");
+  const newAccSel = document.getElementById("newAccArtist");
+  const g0713 = state.artists.filter((a) => a.group === "0713");
+  const gSgqt = state.artists.filter((a) => a.group === "十个勤天");
+  const optionsHtml = `
+    <optgroup label="0713 再就业男团">
+      ${g0713.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("")}
+    </optgroup>
+    <optgroup label="十个勤天">
+      ${gSgqt.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("")}
+    </optgroup>
+  `;
+  if (addSel) addSel.innerHTML = optionsHtml;
+  if (newAccSel) newAccSel.innerHTML = optionsHtml;
+}
+
 /* API / STATIC DUAL-MODE LOADER */
 async function loadData() {
   const q = state.query.trim().toLowerCase();
@@ -148,15 +234,19 @@ async function loadData() {
       if (!evResp.ok) throw new Error("not_api");
       const ct = evResp.headers.get("content-type") || "";
       if (!ct.includes("application/json")) throw new Error("not_json");
-      const [evRes, fdRes, xhsRes] = await Promise.all([
+      const [evRes, fdRes, artRes, xhsRes] = await Promise.all([
         evResp.json(),
         fetch(`/api/feeds?q=${encQ}`).then((r) => r.json()),
+        fetch("/api/artists").then((r) => r.json()),
         fetch("/api/xhs/status").then((r) => r.json()).catch(() => state.xhsStatus),
       ]);
+      state.artists = artRes.artists || [];
+      state.artistMap = new Map(state.artists.map((a) => [a.id, a]));
       state.events = evRes.events || [];
       state.feeds = fdRes.feeds || [];
-      state.sync = evRes.sync || fdRes.sync || {};
+      state.sync = evRes.sync || fdRes.sync || artRes.sync || {};
       state.xhsStatus = xhsRes || state.xhsStatus;
+      populateArtistSelects();
       renderAll();
       return;
     } catch {
@@ -168,6 +258,9 @@ async function loadData() {
 
   // Static mode (GitHub Pages)
   const data = await fetch(`./data/site-data.json?t=${Date.now()}`).then((r) => r.json());
+  state.artists = data.artists || [];
+  state.artistMap = new Map(state.artists.map((a) => [a.id, a]));
+
   const mergedEvents = [...(data.events || []), ...getLocalStoredEvents()];
   mergedEvents.sort((a, b) => (a.event_date || "").localeCompare(b.event_date || ""));
 
@@ -175,16 +268,17 @@ async function loadData() {
   let feeds = data.feeds || [];
   if (q) {
     events = events.filter((e) =>
-      `${e.title} ${e.city} ${e.venue} ${e.description}`.toLowerCase().includes(q)
+      `${e.title} ${e.artist_name} ${e.city} ${e.venue} ${e.description}`.toLowerCase().includes(q)
     );
     feeds = feeds.filter((f) =>
-      `${f.title} ${f.content} ${f.author} ${f.tags}`.toLowerCase().includes(q)
+      `${f.title} ${f.artist_name} ${f.content} ${f.author} ${f.tags}`.toLowerCase().includes(q)
     );
   }
 
   state.events = events;
   state.feeds = feeds;
   state.sync = data.sync || { synced_at: data.generated_at || "" };
+  populateArtistSelects();
   renderAll();
 }
 
@@ -209,6 +303,22 @@ async function triggerRefresh() {
   }
 }
 
+async function triggerXhsSync() {
+  showToast("正在使用本机浏览器安全同步小红书（上限 12 页）...");
+  try {
+    const res = await fetch("/api/xhs/sync", { method: "POST" }).then((r) => r.json());
+    await loadData();
+    const xhsRep = res.sync?.sources?.xhs_browser || {};
+    if (xhsRep.error) {
+      showToast(xhsRep.error);
+    } else {
+      showToast(`小红书已同步 ${xhsRep.count || 0} 条笔记`);
+    }
+  } catch {
+    showToast("小红书同步失败");
+  }
+}
+
 async function triggerXhsLogin() {
   showToast("正在打开小红书登录窗口...");
   try {
@@ -219,7 +329,7 @@ async function triggerXhsLogin() {
     }
     if (res.logged_in) {
       showToast("小红书登录成功，正在同步...");
-      await triggerRefresh();
+      await triggerXhsSync();
     } else {
       showToast("未检测到登录状态，可重试扫码");
     }
@@ -228,22 +338,156 @@ async function triggerXhsLogin() {
   }
 }
 
-/* RENDER: SCHEDULE */
+/* RENDER: GLOBAL ROSTER RIBBON */
+function renderRosterBar() {
+  const today = todayISO();
+  const urgentArtists = new Set();
+  for (const ev of state.events) {
+    if (ev.event_date >= today && (ev.priority || 0) >= 2) {
+      for (const id of ev.artists || [ev.artist_id]) {
+        urgentArtists.add(id);
+      }
+    }
+  }
+
+  document.querySelectorAll("#groupFilters .group-tab").forEach((b) => {
+    b.classList.toggle("is-active", b.dataset.group === state.group);
+  });
+  document.getElementById("starredOnlyBtn").classList.toggle("is-active", state.starredOnly);
+
+  const stampTop = document.getElementById("syncStampTop");
+  if (stampTop) {
+    const s = state.sync || {};
+    stampTop.textContent = s.synced_at
+      ? `更新于 ${s.synced_at}${s.sources_ok ? ` · ${s.sources_ok} 源在线` : ""}`
+      : "";
+  }
+
+  let members = state.artists.slice();
+  if (state.group !== "全部") {
+    members = members.filter((a) => a.group === state.group);
+  }
+  if (state.starredOnly) {
+    members = members.filter((a) => state.starred.has(a.id));
+  }
+
+  // Sort starred members first within their group/all list (preserving group entity first when viewing a single group)
+  members.sort((a, b) => {
+    if (state.group !== "全部" && a.is_group !== b.is_group) return a.is_group ? -1 : 1;
+    const sa = state.starred.has(a.id) ? 0 : 1;
+    const sb = state.starred.has(b.id) ? 0 : 1;
+    if (sa !== sb) return sa - sb;
+    if (a.group !== b.group) return a.group === "0713" ? -1 : 1;
+    return (a.sort_order || 0) - (b.sort_order || 0);
+  });
+
+  const strip = document.getElementById("memberStrip");
+  const allChip = `<button class="member-chip ${state.artist === "全部" ? "is-active" : ""}" data-select-artist="全部">全部成员</button>`;
+  const chipsHtml = members
+    .map((a) => {
+      const isActive = state.artist === a.id;
+      const isStarred = state.starred.has(a.id);
+      const hasAlert = urgentArtists.has(a.id);
+      const grpCls = a.group === "十个勤天" ? "chip-sgqt" : "";
+      return `
+        <button class="member-chip ${grpCls} ${isActive ? "is-active" : ""}" data-select-artist="${esc(a.id)}">
+          <span class="member-star ${isStarred ? "is-starred" : ""}" data-toggle-star="${esc(a.id)}" title="收藏置顶">${isStarred ? "★" : "☆"}</span>
+          <span>${esc(a.name)}</span>
+          ${hasAlert ? `<span class="member-alert-dot" title="有近期开票/预售"></span>` : ""}
+        </button>
+      `;
+    })
+    .join("");
+
+  strip.innerHTML = allChip + chipsHtml;
+}
+
+/* RENDER: SCHEDULE + HIGH-PRIORITY RADAR */
 function renderSchedule() {
   const today = todayISO();
-  const upcoming = state.events.filter((e) => e.event_date >= today);
+  const scopedEvents = state.events.filter(matchesGlobalFilter);
+  const upcoming = scopedEvents.filter((e) => e.event_date >= today);
 
+  // 1. High-Priority Intelligence Radar (开票 / 周边预售 / 路演 / 近期重点演出)
+  const radarCandidates = upcoming
+    .filter((e) => (e.priority || 0) >= 1 || ["开票", "周边预售", "路演", "演出"].includes(e.category))
+    .sort((a, b) => {
+      const pa = (a.priority || 0) >= 2 ? 0 : 1;
+      const pb = (b.priority || 0) >= 2 ? 0 : 1;
+      if (pa !== pb) return pa - pb;
+      return (a.event_date || "").localeCompare(b.event_date || "");
+    });
+
+  const radarMount = document.getElementById("radarMount");
+  if (radarCandidates.length && !state.query) {
+    const showLimit = state.radarExpanded ? 12 : 4;
+    const shown = radarCandidates.slice(0, showLimit);
+    const hasMore = radarCandidates.length > 4;
+    radarMount.innerHTML = `
+      <section class="radar-panel" aria-label="重点情报雷达">
+        <div class="radar-head">
+          <div class="radar-title-wrap">
+            <span class="radar-pulse"></span>
+            <h2 class="radar-heading">重点情报雷达</h2>
+            <span class="radar-sub">开票 · 周边预售 · 路演 · 近期演出（共 ${radarCandidates.length} 条）</span>
+          </div>
+          ${
+            hasMore
+              ? `<button class="text-link" id="radarExpandBtn">${state.radarExpanded ? "收起" : `展开全部 (${radarCandidates.length})`}</button>`
+              : ""
+          }
+        </div>
+        <div class="radar-grid">
+          ${shown
+            .map((ev) => {
+              const [, m, d] = ev.event_date.split("-");
+              const isUrgent = (ev.priority || 0) >= 2;
+              const actionUrl = ev.action_url || ev.ticket_url;
+              const btnLabel = ev.category === "周边预售" ? "去预售 ↗" : actionUrl ? "去购票 ↗" : "看详情";
+              return `
+                <article class="radar-card ${isUrgent ? "is-urgent" : ""}" data-open-event="${ev.id}">
+                  <div class="radar-card-main">
+                    <div class="radar-card-top">
+                      <span class="cat-tag cat-${esc(ev.category)}">${esc(ev.category)}</span>
+                      <span class="artist-badge ${groupBadgeClass(ev.group_name)}">${esc(formatArtistLabel(ev))}</span>
+                      ${ev.sale_status ? `<span class="sale-badge">${esc(ev.sale_status)}</span>` : ""}
+                    </div>
+                    <div class="radar-card-title">${esc(ev.title)}</div>
+                    <div class="radar-card-meta">${m}.${d} ${esc(ev.event_time)} ${ev.city ? "· " + esc(ev.city) : ""} ${ev.price_info ? "· " + esc(ev.price_info) : ""}</div>
+                  </div>
+                  <div class="radar-card-action" onclick="event.stopPropagation()">
+                    <span class="radar-countdown">${formatCountdown(ev.event_date)}</span>
+                    ${
+                      actionUrl
+                        ? `<a class="radar-btn" href="${esc(actionUrl)}" target="_blank" rel="noopener">${btnLabel}</a>`
+                        : `<button class="radar-btn" data-open-event="${ev.id}">${btnLabel}</button>`
+                    }
+                  </div>
+                </article>
+              `;
+            })
+            .join("")}
+        </div>
+      </section>
+    `;
+  } else {
+    radarMount.innerHTML = "";
+  }
+
+  // 2. Spotlight
   const spotlightEv =
     upcoming.find((e) => e.is_featured) ||
-    upcoming.find((e) => e.category === "演出") ||
+    upcoming.find((e) => e.category === "演出" || e.category === "开票") ||
     upcoming[0];
 
   const spotlightMount = document.getElementById("spotlightMount");
   if (spotlightEv && !state.query) {
     const [y, m, d] = spotlightEv.event_date.split("-");
-    const meta = [spotlightEv.event_time, spotlightEv.venue].filter(Boolean).join(" · ");
+    const meta = [spotlightEv.event_time, spotlightEv.venue, spotlightEv.price_info].filter(Boolean).join(" · ");
+    const sgqtCls = spotlightEv.group_name === "十个勤天" ? "is-sgqt" : "";
+    const actUrl = spotlightEv.action_url || spotlightEv.ticket_url;
     spotlightMount.innerHTML = `
-      <article class="spotlight" data-open-event="${spotlightEv.id}">
+      <article class="spotlight ${sgqtCls}" data-open-event="${spotlightEv.id}">
         <div class="spotlight-date">
           <span class="spotlight-md">${m}.${d}</span>
           <span class="spotlight-year">${y} · ${getWeekday(spotlightEv.event_date)}</span>
@@ -251,7 +495,9 @@ function renderSchedule() {
         <div class="spotlight-main">
           <div class="spotlight-top">
             <span class="countdown-pill">${formatCountdown(spotlightEv.event_date)}</span>
+            <span class="spotlight-artist-pill">${esc(formatArtistLabel(spotlightEv))}</span>
             ${spotlightEv.city ? `<span class="spotlight-city">${esc(spotlightEv.city)}</span>` : ""}
+            ${spotlightEv.sale_status ? `<span class="spotlight-artist-pill">${esc(spotlightEv.sale_status)}</span>` : ""}
           </div>
           <h1 class="spotlight-title">${esc(spotlightEv.title)}</h1>
           ${meta ? `<div class="spotlight-meta">${esc(meta)}</div>` : ""}
@@ -259,8 +505,8 @@ function renderSchedule() {
         <div class="spotlight-actions" onclick="event.stopPropagation()">
           <button class="btn-light" data-ics-event="${spotlightEv.id}">加入日历</button>
           ${
-            spotlightEv.ticket_url
-              ? `<a class="btn-light-ghost" href="${esc(spotlightEv.ticket_url)}" target="_blank" rel="noopener">官方购票</a>`
+            actUrl
+              ? `<a class="btn-light-ghost" href="${esc(actUrl)}" target="_blank" rel="noopener">直达购票 ↗</a>`
               : `<button class="btn-light-ghost" data-open-event="${spotlightEv.id}">查看详情</button>`
           }
         </div>
@@ -270,26 +516,8 @@ function renderSchedule() {
     spotlightMount.innerHTML = "";
   }
 
-  const ticketNoticeMount = document.getElementById("ticketNoticeMount");
-  const nextTicket = upcoming.find(
-    (e) => e.category === "开票" && (!spotlightEv || e.id !== spotlightEv.id)
-  );
-  if (nextTicket && !state.query) {
-    const [, m, d] = nextTicket.event_date.split("-");
-    ticketNoticeMount.innerHTML = `
-      <div class="ticket-strip" data-open-event="${nextTicket.id}">
-        <div class="ticket-strip-left">
-          <span class="ticket-badge">开票提醒</span>
-          <span class="ticket-strip-text">${esc(nextTicket.title)}</span>
-        </div>
-        <span class="ticket-strip-time">${m}.${d} ${esc(nextTicket.event_time)} · ${formatCountdown(nextTicket.event_date)}</span>
-      </div>
-    `;
-  } else {
-    ticketNoticeMount.innerHTML = "";
-  }
-
-  let filtered = state.events.slice();
+  // 3. Timeline
+  let filtered = scopedEvents.slice();
   if (state.category !== "全部") {
     filtered = filtered.filter((e) => e.category === state.category);
   }
@@ -301,7 +529,7 @@ function renderSchedule() {
 
   const timeline = document.getElementById("scheduleTimeline");
   if (!filtered.length) {
-    timeline.innerHTML = `<div class="empty-state">暂无匹配日程</div>`;
+    timeline.innerHTML = `<div class="empty-state">当前筛选条件下暂无匹配日程</div>`;
     return;
   }
 
@@ -322,7 +550,8 @@ function renderSchedule() {
           .map((ev) => {
             const [, mo, da] = ev.event_date.split("-");
             const isPast = ev.event_date < today;
-            const metaParts = [ev.city, ev.venue, ev.event_time].filter(Boolean);
+            const metaParts = [ev.city, ev.venue, ev.event_time, ev.price_info].filter(Boolean);
+            const actUrl = ev.action_url || ev.ticket_url;
             return `
               <div class="event-row ${isPast ? "is-past" : ""}" data-open-event="${ev.id}">
                 <div class="event-date-col">
@@ -331,9 +560,10 @@ function renderSchedule() {
                 </div>
                 <div class="event-info-col">
                   <div class="event-title-line">
+                    <span class="artist-badge ${groupBadgeClass(ev.group_name)}">${esc(formatArtistLabel(ev))}</span>
                     <span class="event-title">${esc(ev.title)}</span>
                     <span class="cat-tag cat-${esc(ev.category)}">${esc(ev.category)}</span>
-                    ${ev.media_type && ev.media_type !== "图文" && ev.media_type !== "演出" ? `<span class="media-pill">${esc(ev.media_type)}</span>` : ""}
+                    ${ev.sale_status ? `<span class="sale-badge">${esc(ev.sale_status)}</span>` : ""}
                   </div>
                   ${metaParts.length ? `<div class="event-meta-line">${metaParts.map(esc).join(" · ")}</div>` : ""}
                 </div>
@@ -342,6 +572,7 @@ function renderSchedule() {
                     <span class="dot dot-${esc(ev.source_platform)}"></span>
                     ${esc(ev.source_platform)}
                   </span>
+                  ${actUrl && !isPast ? `<a class="action-quick" href="${esc(actUrl)}" target="_blank" rel="noopener">直达 ↗</a>` : ""}
                   <button class="ics-quick" data-ics-event="${ev.id}">日历</button>
                 </div>
               </div>
@@ -401,12 +632,15 @@ function renderFeed() {
   const stamp = document.getElementById("syncStamp");
   stamp.textContent = state.sync.synced_at ? `更新于 ${state.sync.synced_at}` : "";
 
-  let items = state.feeds.slice();
+  let items = state.feeds.filter(matchesGlobalFilter);
   if (state.platform !== "全部") {
     items = items.filter((f) => f.platform === state.platform);
   }
   if (state.feedCategory !== "全部") {
     items = items.filter((f) => f.category === state.feedCategory);
+  }
+  if (state.feedUrgentOnly) {
+    items = items.filter((f) => (f.priority || 0) >= 1);
   }
 
   const mount = document.getElementById("feedMasonry");
@@ -414,13 +648,13 @@ function renderFeed() {
     if (!state.isStatic && state.platform === "小红书" && !state.xhsStatus.logged_in) {
       mount.innerHTML = `
         <div class="xhs-connect-box">
-          <p>${state.xhsStatus.playwright_installed ? "登录后即可自动同步小红书行程、路透、物料与周边笔记" : "双击目录中的 setup_browser.command 一键开启本机浏览器抓取"}</p>
+          <p>${state.xhsStatus.playwright_installed ? "登录后可按需安全同步小红书开票、路演与周边预售笔记（单次上限 12 页）" : "双击目录中的 setup_browser.command 一键开启本机小红书安全抓取"}</p>
           ${state.xhsStatus.playwright_installed ? `<button class="btn-primary" id="inlineXhsLoginBtn">扫码登录小红书</button>` : ""}
         </div>
       `;
       return;
     }
-    mount.innerHTML = `<div class="empty-state">暂无匹配动态</div>`;
+    mount.innerHTML = `<div class="empty-state">当前筛选条件下暂无匹配动态</div>`;
     return;
   }
 
@@ -428,16 +662,21 @@ function renderFeed() {
     .map((f) => {
       const mediaHtml = buildMediaBlock(f);
       const showBody = f.content && f.content !== f.title;
+      const hiCls = (f.priority || 0) >= 2 ? "is-priority-high" : "";
       return `
-        <article class="feed-card">
+        <article class="feed-card ${hiCls}">
           ${mediaHtml}
           <div class="feed-inner">
             <div class="feed-head">
-              <span class="feed-author">
-                <span class="dot dot-${esc(f.platform)}"></span>
-                ${esc(f.author || f.platform)}
-              </span>
-              <span class="feed-time">${esc(f.published_at)}</span>
+              <div class="feed-head-left">
+                <span class="artist-badge ${groupBadgeClass(f.group_name)}">${esc(formatArtistLabel(f))}</span>
+                <span class="feed-author">
+                  <span class="dot dot-${esc(f.platform)}"></span>
+                  ${esc(f.author || f.platform)}
+                </span>
+                ${f.account_role ? `<span class="role-chip">${esc(f.account_role)}</span>` : ""}
+              </div>
+              <span class="feed-time">${esc((f.published_at || "").slice(5, 16))}</span>
             </div>
             ${f.title ? `<h3 class="feed-title">${esc(f.title)}</h3>` : ""}
             ${showBody ? `<p class="feed-body">${esc(f.content)}</p>` : ""}
@@ -464,13 +703,14 @@ function renderCalendar() {
   const month = state.calMonth;
   document.getElementById("calendarMonthLabel").textContent = `${year}年${month + 1}月`;
 
+  const scopedEvents = state.events.filter(matchesGlobalFilter);
   const firstDay = new Date(year, month, 1);
   const startOffset = (firstDay.getDay() + 6) % 7;
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const today = todayISO();
 
   const byDate = new Map();
-  for (const ev of state.events) {
+  for (const ev of scopedEvents) {
     if (!byDate.has(ev.event_date)) byDate.set(ev.event_date, []);
     byDate.get(ev.event_date).push(ev);
   }
@@ -485,7 +725,14 @@ function renderCalendar() {
     const cls = ["cal-cell", iso === today ? "is-today" : "", iso === state.selectedDate ? "is-selected" : ""]
       .filter(Boolean)
       .join(" ");
-    const dots = dayEvents.slice(0, 3).map(() => `<span class="cal-dot"></span>`).join("");
+    const dots = dayEvents
+      .slice(0, 3)
+      .map((ev) => {
+        const dotCls =
+          (ev.priority || 0) >= 2 ? "dot-urgent" : ev.group_name === "十个勤天" ? "dot-sgqt" : "";
+        return `<span class="cal-dot ${dotCls}"></span>`;
+      })
+      .join("");
     cells += `<button class="${cls}" data-cal-date="${iso}"><span>${d}</span><span class="cal-dots">${dots}</span></button>`;
   }
   document.getElementById("calendarGrid").innerHTML = cells;
@@ -499,7 +746,7 @@ function renderCalendar() {
   } else {
     const ym = `${year}-${String(month + 1).padStart(2, "0")}`;
     sideTitle.textContent = `${month + 1}月日程`;
-    list = state.events.filter((e) => e.event_date.startsWith(ym));
+    list = scopedEvents.filter((e) => e.event_date.startsWith(ym));
   }
 
   if (!list.length) {
@@ -511,9 +758,152 @@ function renderCalendar() {
     .map(
       (ev) => `
       <div class="aside-item" data-open-event="${ev.id}">
-        <div class="aside-item-date">${ev.event_date} ${esc(ev.event_time)}</div>
+        <div class="aside-item-date">
+          <span class="artist-badge ${groupBadgeClass(ev.group_name)}">${esc(formatArtistLabel(ev))}</span>
+          <span>${ev.event_date} ${esc(ev.event_time)}</span>
+        </div>
         <div class="aside-item-title">${esc(ev.title)}</div>
-        <div class="aside-item-meta">${[ev.city, ev.venue].filter(Boolean).map(esc).join(" · ")}</div>
+        <div class="aside-item-meta">${[ev.city, ev.venue, ev.sale_status].filter(Boolean).map(esc).join(" · ")}</div>
+      </div>
+    `
+    )
+    .join("");
+}
+
+/* RENDER: ACCOUNTS MATRIX */
+function renderAccounts() {
+  const totalEntities = state.artists.length;
+  let totalAccounts = 0;
+  let autoAccounts = 0;
+  let verifiedProfiles = 0;
+
+  for (const ent of state.artists) {
+    for (const acc of ent.accounts || []) {
+      totalAccounts += 1;
+      if (acc.sync_mode === "cloud_auto") autoAccounts += 1;
+      if (acc.is_verified_profile) verifiedProfiles += 1;
+    }
+  }
+
+  document.getElementById("accountsHero").innerHTML = `
+    <div>
+      <h2 class="accounts-hero-title">全平台官方账号矩阵</h2>
+      <p class="accounts-hero-desc">
+        <span class="sync-dot sync-dot-auto" style="display:inline-block;margin-right:4px"></span>云端每 30 分钟免登录自动同步 ·
+        <span class="sync-dot sync-dot-local" style="display:inline-block;margin:0 4px 0 8px"></span>本机浏览器抓取 ·
+        <span class="sync-dot sync-dot-direct" style="display:inline-block;margin:0 4px 0 8px"></span>官方主页/检索直达
+      </p>
+    </div>
+    <div class="accounts-stats">
+      <div class="stat-item"><span class="stat-num">${totalEntities}</span><span class="stat-label">关注主体</span></div>
+      <div class="stat-item"><span class="stat-num">${totalAccounts}</span><span class="stat-label">收录账号入口</span></div>
+      <div class="stat-item"><span class="stat-num">${autoAccounts}</span><span class="stat-label">云端自动同步</span></div>
+      <div class="stat-item"><span class="stat-num">${verifiedProfiles}</span><span class="stat-label">已核验精准源</span></div>
+    </div>
+  `;
+
+  let list = state.artists.slice();
+  if (state.group !== "全部") {
+    list = list.filter((a) => a.group === state.group);
+  }
+  if (state.artist !== "全部") {
+    list = list.filter((a) => a.id === state.artist);
+  }
+  if (state.starredOnly) {
+    list = list.filter((a) => state.starred.has(a.id));
+  }
+  const q = state.query.trim().toLowerCase();
+  if (q) {
+    list = list.filter(
+      (a) =>
+        a.name.toLowerCase().includes(q) ||
+        (a.accounts || []).some((acc) => `${acc.name} ${acc.platform} ${acc.role} ${acc.handle}`.toLowerCase().includes(q))
+    );
+  }
+
+  const syncSources = (state.sync && state.sync.sources) || {};
+  const sections = [
+    { key: "0713", label: "0713 再就业男团", items: list.filter((a) => a.group === "0713") },
+    { key: "十个勤天", label: "十个勤天", items: list.filter((a) => a.group === "十个勤天") },
+  ].filter((sec) => sec.items.length > 0);
+
+  const mount = document.getElementById("accountsMount");
+  if (!sections.length) {
+    mount.innerHTML = `<div class="empty-state">暂无匹配账号主体</div>`;
+    return;
+  }
+
+  mount.innerHTML = sections
+    .map(
+      (sec) => `
+      <div>
+        <h3 class="acc-group-heading">
+          <span class="gdot ${sec.key === "十个勤天" ? "gdot-sgqt" : "gdot-0713"}"></span>
+          ${esc(sec.label)}（${sec.items.length}）
+        </h3>
+        <div class="accounts-grid">
+          ${sec.items
+            .map((ent) => {
+              let accs = ent.accounts || [];
+              if (state.accPlatform !== "全部") {
+                accs = accs.filter((x) => x.platform === state.accPlatform);
+              }
+              if (state.accRole !== "全部") {
+                accs = accs.filter((x) => x.role === state.accRole);
+              }
+              if (!accs.length) return "";
+              const isStarred = state.starred.has(ent.id);
+              return `
+                <article class="artist-account-card">
+                  <div class="artist-account-head">
+                    <div class="artist-account-name-wrap">
+                      <button class="member-star ${isStarred ? "is-starred" : ""}" data-toggle-star="${esc(ent.id)}" title="收藏置顶">${isStarred ? "★" : "☆"}</button>
+                      <h4 class="artist-account-name">${esc(ent.name)}</h4>
+                      <span class="artist-badge ${groupBadgeClass(ent.group)}">${ent.is_group ? "团体" : esc(ent.group)}</span>
+                    </div>
+                    <div class="artist-account-links">
+                      <button class="text-link" data-jump-artist-view="schedule" data-jump-artist-id="${esc(ent.id)}">日程</button>
+                      <button class="text-link" data-jump-artist-view="feed" data-jump-artist-id="${esc(ent.id)}">动态</button>
+                    </div>
+                  </div>
+                  <div class="acc-chips">
+                    ${accs
+                      .map((acc) => {
+                        const dotCls =
+                          acc.sync_mode === "cloud_auto"
+                            ? "sync-dot-auto"
+                            : acc.sync_mode === "local_browser" || acc.sync_mode === "cookie_optional"
+                            ? "sync-dot-local"
+                            : "sync-dot-direct";
+                        const srcKey = acc.platform === "网易云" ? `ncm-${ent.id}` : acc.platform === "猫眼" ? "maoyan" : acc.id;
+                        const rep = syncSources[srcKey];
+                        const countBadge =
+                          acc.sync_mode === "cloud_auto" && rep && rep.ok && rep.count > 0
+                            ? `<span class="acc-count">${rep.count}</span>`
+                            : "";
+                        const statusTitle =
+                          acc.sync_mode === "cloud_auto"
+                            ? "云端自动同步"
+                            : acc.sync_mode === "local_browser"
+                            ? "本机浏览器抓取"
+                            : "官方直达";
+                        return `
+                          <a class="acc-chip" href="${esc(acc.url)}" target="_blank" rel="noopener" title="${statusTitle} · ${esc(acc.handle || acc.name)}">
+                            <span class="sync-dot ${dotCls}"></span>
+                            <span class="acc-chip-platform">${esc(acc.platform)}</span>
+                            <span class="acc-chip-name">${esc(acc.name)}</span>
+                            <span class="acc-chip-role">${esc(acc.role)}</span>
+                            ${countBadge}
+                          </a>
+                        `;
+                      })
+                      .join("")}
+                  </div>
+                </article>
+              `;
+            })
+            .join("")}
+        </div>
       </div>
     `
     )
@@ -521,9 +911,11 @@ function renderCalendar() {
 }
 
 function renderAll() {
+  renderRosterBar();
   renderSchedule();
   renderFeed();
   renderCalendar();
+  renderAccounts();
 }
 
 /* LIGHTBOX */
@@ -557,15 +949,22 @@ function openEventDrawer(eventId) {
 
   document.getElementById("drawerCategory").textContent = `${ev.category} · ${ev.source_platform}`;
   const rows = [
+    ["主体", formatArtistLabel(ev)],
     ["日期", `${ev.event_date}（${getWeekday(ev.event_date)}）${ev.event_time ? " " + ev.event_time : ""}`],
+    ev.sale_status ? ["状态", ev.sale_status] : null,
     ev.city ? ["城市", ev.city] : null,
     ev.venue ? ["地点", ev.venue] : null,
     ev.price_info ? ["票价", ev.price_info] : null,
     ev.source_name ? ["来源", ev.source_name] : null,
   ].filter(Boolean);
 
+  const actUrl = ev.action_url || ev.ticket_url;
   document.getElementById("drawerBody").innerHTML = `
     ${ev.cover_url ? `<img class="drawer-cover" src="${esc(proxyImg(ev.cover_url))}" alt="" referrerpolicy="no-referrer" data-lightbox-single="${esc(ev.cover_url)}" />` : ""}
+    <div>
+      <span class="artist-badge ${groupBadgeClass(ev.group_name)}">${esc(formatArtistLabel(ev))}</span>
+      ${ev.sale_status ? `<span class="sale-badge" style="margin-left:6px">${esc(ev.sale_status)}</span>` : ""}
+    </div>
     <h2 class="drawer-title">${esc(ev.title)}</h2>
     <div class="detail-list">
       ${rows.map(([k, v]) => `<div class="detail-row"><span class="detail-key">${esc(k)}</span><span class="detail-val">${esc(v)}</span></div>`).join("")}
@@ -573,8 +972,8 @@ function openEventDrawer(eventId) {
     ${ev.description ? `<p class="drawer-desc">${esc(ev.description)}</p>` : ""}
     <div class="drawer-actions">
       <button class="btn-primary" data-ics-event="${ev.id}">加入日历 (.ics)</button>
-      ${ev.ticket_url ? `<a class="btn-ghost" href="${esc(ev.ticket_url)}" target="_blank" rel="noopener">官方购票</a>` : ""}
-      ${ev.source_url ? `<a class="btn-ghost" href="${esc(ev.source_url)}" target="_blank" rel="noopener">查看原文</a>` : ""}
+      ${actUrl ? `<a class="btn-ghost" href="${esc(actUrl)}" target="_blank" rel="noopener">直达购票 / 预售 ↗</a>` : ""}
+      ${ev.source_url && ev.source_url !== actUrl ? `<a class="btn-ghost" href="${esc(ev.source_url)}" target="_blank" rel="noopener">查看原文 ↗</a>` : ""}
       ${ev.is_manual ? `<button class="btn-danger" data-delete-event="${ev.id}">删除</button>` : ""}
     </div>
   `;
@@ -605,20 +1004,38 @@ async function openSettingsModal() {
   if (state.isStatic) return;
   const cfg = await fetch("/api/settings").then((r) => r.json());
   const form = document.getElementById("settingsForm");
-  form.weibo_studio.checked = Boolean(cfg.sources?.weibo_studio);
-  form.weibo_daidai.checked = Boolean(cfg.sources?.weibo_daidai);
-  form.weibo_fans.checked = Boolean(cfg.sources?.weibo_fans);
-  form.xhs_browser.checked = Boolean(cfg.sources?.xhs_browser);
-  form.xhs_keywords.value = (cfg.xhs_keywords || []).join("\n");
+  form.weibo_sina.checked = cfg.sources?.weibo_sina !== false;
+  form.maoyan.checked = cfg.sources?.maoyan !== false;
+  form.netease.checked = cfg.sources?.netease !== false;
+  form.news_rss.checked = cfg.sources?.news_rss !== false;
+  form.xhs_browser.checked = cfg.sources?.xhs_browser !== false;
+  form.weibo_cookie.value = "";
+  form.weibo_cookie.placeholder = cfg.has_weibo_cookie ? "已配置本地微博 Cookie（留空保持不变）" : "可选：留空则仅使用免登录镜像";
   form.rsshub_urls.value = (cfg.rsshub_urls || []).join("\n");
   form.refresh_interval_minutes.value = cfg.refresh_interval_minutes || 15;
+  form.xhs_max_pages.value = cfg.xhs_max_pages || 12;
+
+  const grid = document.getElementById("settingsArtistToggles");
+  grid.innerHTML = state.artists
+    .map(
+      (a) => `
+      <label class="artist-toggle-item">
+        <input type="checkbox" data-artist-enabled="${esc(a.id)}" ${a.enabled !== false ? "checked" : ""} />
+        <span>${esc(a.name)}</span>
+      </label>
+    `
+    )
+    .join("");
+
+  document.getElementById("newAccName").value = "";
+  document.getElementById("newAccUrl").value = "";
 
   const st = cfg.xhs_browser_status || {};
   const loginBtn = document.getElementById("xhsLoginBtn");
   if (!st.playwright_installed) {
     loginBtn.textContent = "未安装环境";
   } else if (st.logged_in) {
-    loginBtn.textContent = "已登录 · 重新扫码";
+    loginBtn.textContent = "已登录 · 重扫";
   } else {
     loginBtn.textContent = "扫码登录";
   }
@@ -630,31 +1047,57 @@ function promoteFeedToEvent(feedId) {
   if (!fd) return;
   const form = document.getElementById("addEventForm");
   form.reset();
-  form.title.value = (fd.title || fd.content).slice(0, 44);
+  if (fd.artist_id && form.artist_id) {
+    form.artist_id.value = fd.artist_id;
+  }
+  form.title.value = (fd.title || fd.content).slice(0, 48);
   form.event_date.value = (fd.published_at || todayISO()).slice(0, 10);
   if (fd.category && Array.from(form.category.options).some((o) => o.value === fd.category)) {
     form.category.value = fd.category;
   }
-  form.source_platform.value = ["小红书", "微博", "票务"].includes(fd.platform) ? fd.platform : "手动记录";
+  form.source_platform.value = ["微博", "小红书", "猫眼", "票务"].includes(fd.platform) ? fd.platform : "手动记录";
   form.source_url.value = fd.url || "";
   form.cover_url.value = fd.cover_url || "";
   form.description.value = fd.content || "";
   openModal("addModalBackdrop");
 }
 
+function switchView(viewName) {
+  state.view = viewName;
+  document.querySelectorAll(".nav-tab").forEach((b) => b.classList.toggle("is-active", b.dataset.view === viewName));
+  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("is-active", v.id === `view-${viewName}`));
+}
+
 /* BINDINGS */
 function bindEvents() {
   document.querySelectorAll(".nav-tab").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.view = btn.dataset.view;
-      document.querySelectorAll(".nav-tab").forEach((b) => b.classList.toggle("is-active", b === btn));
-      document.querySelectorAll(".view").forEach((v) => v.classList.toggle("is-active", v.id === `view-${state.view}`));
-    });
+    btn.addEventListener("click", () => switchView(btn.dataset.view));
   });
 
   document.getElementById("brandLink").addEventListener("click", (e) => {
     e.preventDefault();
-    document.querySelector('.nav-tab[data-view="schedule"]').click();
+    state.group = "全部";
+    state.artist = "全部";
+    state.starredOnly = false;
+    switchView("schedule");
+    renderAll();
+  });
+
+  document.getElementById("groupFilters").addEventListener("click", (e) => {
+    const btn = e.target.closest(".group-tab");
+    if (!btn) return;
+    state.group = btn.dataset.group;
+    state.artist = "全部";
+    state.selectedDate = "";
+    renderAll();
+  });
+
+  document.getElementById("starredOnlyBtn").addEventListener("click", () => {
+    state.starredOnly = !state.starredOnly;
+    if (state.starredOnly && state.artist !== "全部" && !state.starred.has(state.artist)) {
+      state.artist = "全部";
+    }
+    renderAll();
   });
 
   document.getElementById("categoryFilters").addEventListener("click", (e) => {
@@ -689,6 +1132,28 @@ function bindEvents() {
     renderFeed();
   });
 
+  document.getElementById("feedUrgentBtn").addEventListener("click", (e) => {
+    state.feedUrgentOnly = !state.feedUrgentOnly;
+    e.currentTarget.classList.toggle("is-active", state.feedUrgentOnly);
+    renderFeed();
+  });
+
+  document.getElementById("accPlatformFilters").addEventListener("click", (e) => {
+    const btn = e.target.closest(".pill");
+    if (!btn) return;
+    state.accPlatform = btn.dataset.accPlatform;
+    document.querySelectorAll("#accPlatformFilters .pill").forEach((b) => b.classList.toggle("is-active", b === btn));
+    renderAccounts();
+  });
+
+  document.getElementById("accRoleFilters").addEventListener("click", (e) => {
+    const btn = e.target.closest(".pill-sm");
+    if (!btn) return;
+    state.accRole = btn.dataset.accRole;
+    document.querySelectorAll("#accRoleFilters .pill-sm").forEach((b) => b.classList.toggle("is-active", b === btn));
+    renderAccounts();
+  });
+
   let searchTimer;
   document.getElementById("searchInput").addEventListener("input", (e) => {
     state.query = e.target.value;
@@ -701,16 +1166,24 @@ function bindEvents() {
     const form = document.getElementById("addEventForm");
     form.reset();
     form.event_date.value = todayISO();
+    if (state.artist !== "全部" && form.artist_id) {
+      form.artist_id.value = state.artist;
+    }
     openModal("addModalBackdrop");
   });
   document.getElementById("settingsBtn").addEventListener("click", openSettingsModal);
   document.getElementById("xhsLoginBtn").addEventListener("click", triggerXhsLogin);
+  document.getElementById("xhsSyncNowBtn").addEventListener("click", triggerXhsSync);
 
-  // Intercept export-all .ics links for client-side download on GitHub Pages
+  document.getElementById("exportFilteredIcsBtn").addEventListener("click", () => {
+    const scoped = state.events.filter(matchesGlobalFilter);
+    downloadICS(scoped, `WithYUAN-${state.artist !== "全部" ? state.artist : state.group}.ics`);
+  });
+
   document.querySelectorAll('a[href="/api/calendar.ics"]').forEach((link) => {
     link.addEventListener("click", (e) => {
       e.preventDefault();
-      downloadICS(state.events, "WithYUAN-Schedule.ics");
+      downloadICS(state.events, "WithYUAN-All-Schedule.ics");
     });
   });
 
@@ -750,6 +1223,39 @@ function bindEvents() {
   });
 
   document.addEventListener("click", async (e) => {
+    const starBtn = e.target.closest("[data-toggle-star]");
+    if (starBtn) {
+      e.stopPropagation();
+      const aid = starBtn.dataset.toggleStar;
+      if (state.starred.has(aid)) state.starred.delete(aid);
+      else state.starred.add(aid);
+      saveStarred(state.starred);
+      renderAll();
+      return;
+    }
+
+    const selectArt = e.target.closest("[data-select-artist]");
+    if (selectArt) {
+      state.artist = selectArt.dataset.selectArtist;
+      state.selectedDate = "";
+      renderAll();
+      return;
+    }
+
+    const jumpBtn = e.target.closest("[data-jump-artist-view]");
+    if (jumpBtn) {
+      state.artist = jumpBtn.dataset.jumpArtistId;
+      switchView(jumpBtn.dataset.jumpArtistView);
+      renderAll();
+      return;
+    }
+
+    if (e.target.id === "radarExpandBtn") {
+      state.radarExpanded = !state.radarExpanded;
+      renderSchedule();
+      return;
+    }
+
     if (e.target.id === "inlineXhsLoginBtn") {
       triggerXhsLogin();
       return;
@@ -829,12 +1335,19 @@ function bindEvents() {
   document.getElementById("addEventForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(e.target).entries());
+    const ent = state.artistMap.get(data.artist_id) || { id: "zhangyuan", name: "张远", group: "0713" };
     if (state.isStatic) {
       const list = getLocalStoredEvents();
       list.push({
         ...data,
         id: `local-${Date.now()}`,
         uid: `local-${Date.now()}`,
+        group_name: ent.group,
+        artist_id: ent.id,
+        artist_name: ent.name,
+        artists: [ent.id],
+        priority: ["开票", "周边预售"].includes(data.category) ? 2 : ["路演", "演出", "活动"].includes(data.category) ? 1 : 0,
+        action_url: data.source_url || "",
         source_name: "个人记录",
         is_manual: 1,
       });
@@ -859,22 +1372,55 @@ function bindEvents() {
   document.getElementById("settingsForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target;
-    const payload = {
+    const settingsPayload = {
       sources: {
-        weibo_studio: f.weibo_studio.checked,
-        weibo_daidai: f.weibo_daidai.checked,
-        weibo_fans: f.weibo_fans.checked,
+        weibo_sina: f.weibo_sina.checked,
+        maoyan: f.maoyan.checked,
+        netease: f.netease.checked,
+        news_rss: f.news_rss.checked,
         xhs_browser: f.xhs_browser.checked,
       },
-      xhs_keywords: f.xhs_keywords.value.split("\n").map((s) => s.trim()).filter(Boolean),
       rsshub_urls: f.rsshub_urls.value.split("\n").map((s) => s.trim()).filter(Boolean),
       refresh_interval_minutes: Number(f.refresh_interval_minutes.value) || 15,
+      xhs_max_pages: Number(f.xhs_max_pages.value) || 12,
     };
-    await fetch("/api/settings", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+    if (f.weibo_cookie.value.trim()) {
+      settingsPayload.weibo_cookie = f.weibo_cookie.value.trim();
+    }
+
+    const enabledMap = {};
+    document.querySelectorAll("[data-artist-enabled]").forEach((cb) => {
+      enabledMap[cb.dataset.artistEnabled] = cb.checked;
     });
+
+    const accountUpdates = [];
+    const newName = document.getElementById("newAccName").value.trim();
+    const newUrl = document.getElementById("newAccUrl").value.trim();
+    if (newName && newUrl) {
+      accountUpdates.push({
+        artist_id: document.getElementById("newAccArtist").value,
+        platform: document.getElementById("newAccPlatform").value,
+        role: document.getElementById("newAccRole").value,
+        name: newName,
+        url: newUrl,
+        sync_mode: "direct_link",
+        is_verified_profile: true,
+      });
+    }
+
+    await Promise.all([
+      fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(settingsPayload),
+      }),
+      fetch("/api/artists/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled_map: enabledMap, account_updates: accountUpdates }),
+      }),
+    ]);
+
     closeModal("settingsModalBackdrop");
     await triggerRefresh();
   });
