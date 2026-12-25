@@ -1,0 +1,213 @@
+"""Tests for concurrent multi-source fetchers, Maoyan merging, and fault isolation."""
+
+from __future__ import annotations
+
+import json
+import tempfile
+import time
+import unittest
+from datetime import datetime, timedelta
+from pathlib import Path
+from unittest import mock
+
+import db
+import fetchers
+
+
+class TestMultiSourceFetchers(unittest.TestCase):
+    def setUp(self):
+        self._td = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._td.name)
+        self.orig_db_path = db.DB_PATH
+        self.orig_data_dir = db.DATA_DIR
+        db.DATA_DIR = self.tmp
+        db.DB_PATH = self.tmp / "test_fetchers.db"
+        db.init_db()
+
+    def tearDown(self):
+        db.DB_PATH = self.orig_db_path
+        db.DATA_DIR = self.orig_data_dir
+        self._td.cleanup()
+
+    def test_maoyan_merges_co_appearances_and_filters_irrelevant_categories(self):
+        test_artists = [
+            {"id": "ligengyun", "name": "李耕耘", "group": "十个勤天", "maoyan_keyword": "李耕耘", "enabled": True},
+            {"id": "zhuoyuan", "name": "卓沅", "group": "十个勤天", "maoyan_keyword": "卓沅", "enabled": True},
+        ]
+
+        shared_show = {
+            "performanceId": 524947,
+            "ticketStatus": 2,
+            "categoryId": 1,
+            "name": "2026-2027湖南卫视芒果TV跨年演唱会",
+            "cityName": "广州",
+            "shopName": "海心沙亚运公园",
+            "showTimeRange": "2026.12.31 19:30 周四",
+            "priceRange": "580-1880",
+            "posterUrl": "https://p0.pipi.cn/shared.png",
+            "jumpDetailUrl": "https://show.maoyan.com/qqw#/detail/524947?isNewPage=true",
+        }
+        irrelevant_exhibit = {
+            "performanceId": 999888,
+            "ticketStatus": 2,
+            "categoryId": 5,
+            "name": "城市当代插画艺术展",
+            "cityName": "北京",
+            "shopName": "某美术馆",
+            "showTimeRange": "2026.12.30 - 2027.01.20",
+            "priceRange": "68",
+            "posterUrl": "",
+            "jumpDetailUrl": "https://show.maoyan.com/qqw#/detail/999888",
+        }
+
+        def fake_get(url, headers=None, timeout=10):
+            if "%E6%9D%8E%E8%80%95%E8%80%98" in url:
+                return json.dumps({"code": 200, "data": {"performanceVOList": [shared_show, irrelevant_exhibit]}})
+            return json.dumps({"code": 200, "data": {"performanceVOList": [shared_show]}})
+
+        with mock.patch.object(fetchers, "_http_get", side_effect=fake_get):
+            events, feeds = fetchers.fetch_maoyan_shows(test_artists)
+
+        self.assertEqual(len(events), 1)
+        ev = events[0]
+        self.assertEqual(ev["event_date"], "2026-12-31")
+        self.assertEqual(ev["event_time"], "19:30")
+        self.assertEqual(ev["city"], "广州")
+        self.assertEqual(ev["sale_status"], "售票中")
+        self.assertEqual(ev["priority"], 2)
+        self.assertEqual(ev["group_name"], "十个勤天")
+        self.assertEqual(set(ev["artists"]), {"ligengyun", "zhuoyuan"})
+        self.assertEqual(ev["action_url"], shared_show["jumpDetailUrl"])
+        self.assertEqual(len(feeds), 1)
+
+    def test_netease_releases_filters_recent_and_formats_metadata(self):
+        recent_ms = int((datetime.now() - timedelta(days=5)).timestamp() * 1000)
+        old_ms = int((datetime.now() - timedelta(days=400)).timestamp() * 1000)
+        payload = {
+            "code": 200,
+            "hotAlbums": [
+                {
+                    "id": 98765,
+                    "name": "冬日新单曲",
+                    "type": "Single",
+                    "publishTime": recent_ms,
+                    "picUrl": "https://p1.music.126.net/cover.jpg",
+                },
+                {
+                    "id": 11111,
+                    "name": "两年前旧专",
+                    "type": "Album",
+                    "publishTime": old_ms,
+                    "picUrl": "https://p1.music.126.net/old.jpg",
+                },
+            ],
+        }
+        artist = {"id": "zhangyuan", "name": "张远", "group": "0713", "netease_artist_id": "10695"}
+        with mock.patch.object(fetchers, "_http_get", return_value=json.dumps(payload)):
+            items = fetchers.fetch_netease_releases(artist)
+
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["platform"], "网易云")
+        self.assertEqual(items[0]["category"], "音乐")
+        self.assertEqual(items[0]["artist_id"], "zhangyuan")
+        self.assertEqual(items[0]["cover_url"], "https://p1.music.126.net/cover.jpg")
+
+    def test_news_rss_drops_luhu_car_noise_and_keeps_real_news(self):
+        pub_now = datetime.now().strftime("%a, %d %b %Y %H:%M:%S +0800")
+        rss_xml = f"""<?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0"><channel>
+          <item>
+            <title>2026款路虎揽胜极光SUV试驾降价优惠</title>
+            <description>陆虎4S店限时试驾降价</description>
+            <link>https://example.com/car</link>
+            <pubDate>{pub_now}</pubDate>
+          </item>
+          <item>
+            <title>陆虎2027巡演成都路演见面会官宣</title>
+            <description>歌手陆虎将于2027年1月15日举行成都路演见面会活动</description>
+            <link>https://example.com/luhu-show</link>
+            <pubDate>{pub_now}</pubDate>
+          </item>
+        </channel></rss>"""
+        artist = {
+            "id": "luhu",
+            "name": "陆虎",
+            "group": "0713",
+            "aliases": ["陆虎", "陆虎ING"],
+            "news_queries": ["陆虎 演唱会 OR 路演"],
+        }
+        with mock.patch.object(fetchers, "_http_get", return_value=rss_xml):
+            items = fetchers.fetch_news_rss(artist)
+
+        self.assertEqual(len(items), 1)
+        self.assertIn("陆虎2027巡演", items[0]["title"])
+        self.assertEqual(items[0]["artist_id"], "luhu")
+        self.assertEqual(items[0]["category"], "路演")
+
+    def test_run_sync_isolates_failing_source(self):
+        mini_roster = [
+            {
+                "id": "suxing",
+                "name": "苏醒",
+                "group": "0713",
+                "group_label": "0713 再就业男团",
+                "is_group": False,
+                "enabled": True,
+                "aliases": ["苏醒", "苏醒AllenSu"],
+                "maoyan_keyword": "苏醒",
+                "netease_artist_id": "",
+                "news_queries": [],
+                "accounts": [
+                    {
+                        "id": "wb-sx-self",
+                        "platform": "微博",
+                        "role": "本人",
+                        "name": "苏醒AllenSu",
+                        "sina_media_id": "1296241304",
+                        "weibo_uid": "1296241304",
+                        "sync_mode": "cloud_auto",
+                        "enabled": True,
+                    }
+                ],
+            }
+        ]
+        maoyan_ev = {
+            "uid": "maoyan-517055",
+            "title": "苏醒·情歌而已 巡回演唱会-深圳站",
+            "category": "开票",
+            "event_date": "2026-12-26",
+            "event_time": "19:00",
+            "city": "深圳",
+            "venue": "深圳湾体育中心",
+            "price_info": "380-1280 元",
+            "ticket_url": "https://show.maoyan.com/qqw#/detail/517055",
+            "action_url": "https://show.maoyan.com/qqw#/detail/517055",
+            "sale_status": "售票中",
+            "source_platform": "猫眼",
+            "source_name": "猫眼演出",
+            "source_url": "https://show.maoyan.com/qqw#/detail/517055",
+            "description": "苏醒深圳演唱会",
+            "cover_url": "",
+            "media_type": "演出",
+            "group_name": "0713",
+            "artist_id": "suxing",
+            "artist_name": "苏醒",
+            "artists": ["suxing"],
+            "priority": 2,
+            "is_featured": 0,
+            "is_manual": 0,
+        }
+        with mock.patch("fetchers.artists_mod.load_artists", return_value=mini_roster), \
+             mock.patch.object(fetchers, "fetch_sina_media", side_effect=TimeoutError("sina timeout")), \
+             mock.patch.object(fetchers, "fetch_maoyan_shows", return_value=([maoyan_ev], [])):
+            status = fetchers.run_sync(include_xhs=False)
+
+        self.assertFalse(status["sources"]["wb-sx-self"]["ok"])
+        self.assertTrue(status["sources"]["maoyan"]["ok"])
+        self.assertGreaterEqual(status["new_events"], 1)
+        evs = db.list_events(artist_id="suxing")
+        self.assertEqual(len(evs), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
