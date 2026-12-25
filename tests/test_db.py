@@ -1,0 +1,272 @@
+"""Tests for SQLite migration, multi-artist dedup, enrichment, and snapshot hydration."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+import db
+
+
+class TestDBUpgrade(unittest.TestCase):
+    def setUp(self):
+        self._td = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._td.name)
+        self.orig_db_path = db.DB_PATH
+        self.orig_data_dir = db.DATA_DIR
+        db.DATA_DIR = self.tmp
+        db.DB_PATH = self.tmp / "test.db"
+
+    def tearDown(self):
+        db.DB_PATH = self.orig_db_path
+        db.DATA_DIR = self.orig_data_dir
+        self._td.cleanup()
+
+    def test_migrates_legacy_v1_database_without_data_loss(self):
+        # Create a legacy v1 schema with existing rows
+        conn = sqlite3.connect(str(db.DB_PATH))
+        conn.execute(
+            """
+            CREATE TABLE events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                uid TEXT UNIQUE NOT NULL,
+                title TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT '动态',
+                event_date TEXT NOT NULL,
+                event_time TEXT DEFAULT '',
+                end_date TEXT DEFAULT '',
+                city TEXT DEFAULT '',
+                venue TEXT DEFAULT '',
+                price_info TEXT DEFAULT '',
+                ticket_url TEXT DEFAULT '',
+                source_platform TEXT DEFAULT '微博',
+                source_name TEXT DEFAULT '',
+                source_url TEXT DEFAULT '',
+                description TEXT DEFAULT '',
+                is_featured INTEGER DEFAULT 0,
+                is_manual INTEGER DEFAULT 0,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE feeds (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                uid TEXT UNIQUE NOT NULL,
+                platform TEXT NOT NULL,
+                author TEXT DEFAULT '',
+                title TEXT DEFAULT '',
+                content TEXT NOT NULL,
+                url TEXT DEFAULT '',
+                published_at TEXT NOT NULL,
+                tags TEXT DEFAULT '',
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        conn.execute(
+            "INSERT INTO events (uid, title, category, event_date, is_manual) VALUES (?, ?, ?, ?, ?)",
+            ("legacy-merch-1", "呆呆鸟限定盲盒预售", "周边", "2026-12-28", 1),
+        )
+        conn.commit()
+        conn.close()
+
+        db.init_db()
+
+        evs = db.list_events(artist_id="zhangyuan")
+        legacy = [e for e in evs if e["uid"] == "legacy-merch-1"]
+        self.assertEqual(len(legacy), 1)
+        self.assertEqual(legacy[0]["group_name"], "0713")
+        self.assertEqual(legacy[0]["artist_id"], "zhangyuan")
+        self.assertEqual(legacy[0]["category"], "周边预售")
+        self.assertIn("zhangyuan", legacy[0]["artists"])
+
+    def test_same_day_different_artists_do_not_collide_and_maoyan_enriches(self):
+        db.init_db()
+        ev_zy = {
+            "uid": "ev-zy-spring",
+            "title": "春日巡演特别场",
+            "category": "演出",
+            "event_date": "2027-03-15",
+            "event_time": "19:30",
+            "city": "杭州",
+            "venue": "奥体中心体育场",
+            "group_name": "0713",
+            "artist_id": "zhangyuan",
+            "artist_name": "张远",
+            "artists": ["zhangyuan"],
+            "source_platform": "微博",
+            "priority": 1,
+        }
+        ev_ccs = {
+            "uid": "ev-ccs-spring",
+            "title": "春日巡演特别场",
+            "category": "演出",
+            "event_date": "2027-03-15",
+            "event_time": "19:30",
+            "city": "汕头",
+            "venue": "汕头体育中心",
+            "group_name": "0713",
+            "artist_id": "chenchusheng",
+            "artist_name": "陈楚生",
+            "artists": ["chenchusheng"],
+            "source_platform": "猫眼",
+            "price_info": "310-1388 元",
+            "ticket_url": "https://show.maoyan.com/qqw#/detail/519105",
+            "action_url": "https://show.maoyan.com/qqw#/detail/519105",
+            "sale_status": "售票中",
+            "priority": 2,
+        }
+        self.assertTrue(db.upsert_event(ev_zy))
+        self.assertTrue(db.upsert_event(ev_ccs))
+
+        # Both distinct artists must exist on 2027-03-15
+        ccs_list = db.list_events(artist_id="chenchusheng")
+        self.assertEqual(len(ccs_list), 1)
+        self.assertEqual(ccs_list[0]["city"], "汕头")
+
+        # Enriching same artist + same date + same city from Maoyan merges metadata instead of duplicating
+        ev_zy_maoyan = {
+            "uid": "maoyan-999001",
+            "title": "「远行」张远2027杭州演唱会",
+            "category": "开票",
+            "event_date": "2027-03-15",
+            "event_time": "19:30",
+            "city": "杭州",
+            "venue": "杭州奥体中心大莲花体育场",
+            "price_info": "380-1280 元",
+            "ticket_url": "https://show.maoyan.com/qqw#/detail/999001",
+            "action_url": "https://show.maoyan.com/qqw#/detail/999001",
+            "cover_url": "https://p0.pipi.cn/poster.png",
+            "sale_status": "售票中",
+            "group_name": "0713",
+            "artist_id": "zhangyuan",
+            "artist_name": "张远",
+            "artists": ["zhangyuan", "suxing"],
+            "source_platform": "猫眼",
+            "priority": 2,
+        }
+        self.assertFalse(db.upsert_event(ev_zy_maoyan))
+
+        # Should merge into existing 2027-03-15 Hangzhou Zhang Yuan event and enrich fields
+        hz_zy = [e for e in db.list_events(artist_id="zhangyuan") if e["event_date"] == "2027-03-15" and e["city"] == "杭州"]
+        self.assertEqual(len(hz_zy), 1)
+        self.assertEqual(hz_zy[0]["action_url"], "https://show.maoyan.com/qqw#/detail/999001")
+        self.assertEqual(hz_zy[0]["cover_url"], "https://p0.pipi.cn/poster.png")
+        self.assertEqual(hz_zy[0]["sale_status"], "售票中")
+        self.assertIn("suxing", hz_zy[0]["artists"])
+
+        # Multi-artist filter: querying suxing finds the co-appearance event too!
+        sx_evs = db.list_events(artist_id="suxing")
+        self.assertTrue(any(e["city"] == "杭州" and e["event_date"] == "2027-03-15" for e in sx_evs))
+
+    def test_local_snapshot_and_hydration_preserve_xhs_and_deletions_without_cookies(self):
+        db.init_db()
+        db.save_settings({"weibo_cookie": "SECRET_SUB_COOKIE_12345"})
+
+        # Add local XHS feed + two manual events, then delete one
+        db.upsert_feed(
+            {
+                "uid": "xhsb-note-001",
+                "platform": "小红书",
+                "category": "路演",
+                "author": "前方路演速报",
+                "title": "十个勤天杭州线下路演时间公布",
+                "content": "十个勤天杭州线下路演时间公布",
+                "url": "https://www.xiaohongshu.com/explore/abc",
+                "published_at": "2026-12-25 14:00",
+                "group_name": "十个勤天",
+                "artist_id": "sgqt",
+                "artist_name": "十个勤天",
+                "artists": ["sgqt"],
+                "priority": 1,
+            }
+        )
+        db.upsert_event(
+            {
+                "uid": "manual-keep-1",
+                "title": "苏醒成都路演签售",
+                "category": "路演",
+                "event_date": "2027-01-12",
+                "city": "成都",
+                "group_name": "0713",
+                "artist_id": "suxing",
+                "artist_name": "苏醒",
+                "artists": ["suxing"],
+                "is_manual": 1,
+                "priority": 1,
+            }
+        )
+        db.upsert_event(
+            {
+                "uid": "manual-del-1",
+                "title": "误填日程待删",
+                "category": "活动",
+                "event_date": "2027-01-18",
+                "city": "北京",
+                "group_name": "0713",
+                "artist_id": "luhu",
+                "artist_name": "陆虎",
+                "artists": ["luhu"],
+                "is_manual": 1,
+            }
+        )
+        del_row = [e for e in db.list_events() if e["uid"] == "manual-del-1"][0]
+        self.assertTrue(db.delete_event(del_row["id"]))
+
+        snap_path = self.tmp / "local-snapshot.json"
+        db.export_local_snapshot(snap_path)
+        snap_text = snap_path.read_text(encoding="utf-8")
+        self.assertNotIn("SECRET_SUB_COOKIE_12345", snap_text)
+
+        # Simulate stateless CI: brand new DB hydrated with stale site-data (still containing deleted manual event!)
+        stale_site_data = {
+            "events": [
+                {
+                    "uid": "cloud-hist-1",
+                    "title": "十个勤天跨年演唱会",
+                    "category": "演出",
+                    "event_date": "2026-12-31",
+                    "city": "广州",
+                    "group_name": "十个勤天",
+                    "artist_id": "sgqt",
+                    "artist_name": "十个勤天",
+                    "artists": ["sgqt"],
+                    "is_manual": 0,
+                },
+                {
+                    "uid": "manual-del-1",
+                    "title": "误填日程待删",
+                    "category": "活动",
+                    "event_date": "2027-01-18",
+                    "city": "北京",
+                    "group_name": "0713",
+                    "artist_id": "luhu",
+                    "artist_name": "陆虎",
+                    "artists": ["luhu"],
+                    "is_manual": 1,
+                },
+            ],
+            "feeds": [],
+        }
+
+        db.DB_PATH = self.tmp / "ci_fresh.db"
+        db.init_db()
+        db.hydrate_from_site_data(stale_site_data)
+        db.import_local_snapshot(snap_path)
+
+        all_ev_uids = {e["uid"] for e in db.list_events()}
+        all_fd_uids = {f["uid"] for f in db.list_feeds()}
+        self.assertIn("cloud-hist-1", all_ev_uids)
+        self.assertIn("manual-keep-1", all_ev_uids)
+        self.assertNotIn("manual-del-1", all_ev_uids)
+        self.assertIn("xhsb-note-001", all_fd_uids)
+
+
+if __name__ == "__main__":
+    unittest.main()

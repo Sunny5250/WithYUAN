@@ -1,34 +1,45 @@
-"""SQLite persistence, schema migration, deduplication, and verified seed data for WithYUAN."""
+"""SQLite persistence, schema migration, multi-artist deduplication, and snapshot hydration for WithYUAN."""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import sqlite3
+import tempfile
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 DB_PATH = DATA_DIR / "withyuan.db"
+LOCAL_SNAPSHOT_PATH = DATA_DIR / "local-snapshot.json"
 
-CATEGORIES = ["演出", "开票", "综艺", "音乐", "直播", "路透", "物料", "周边", "商务"]
+CATEGORIES = [
+    "开票",
+    "周边预售",
+    "路演",
+    "演出",
+    "活动",
+    "综艺",
+    "音乐",
+    "直播",
+    "路透",
+    "物料",
+    "商务",
+]
 
 DEFAULT_SETTINGS = {
     "refresh_interval_minutes": 15,
     "sources": {
-        "weibo_studio": True,
-        "weibo_daidai": True,
-        "weibo_fans": True,
+        "weibo_sina": True,
+        "maoyan": True,
+        "netease": True,
+        "news_rss": True,
         "xhs_browser": True,
     },
-    "xhs_keywords": [
-        "张远 行程",
-        "张远 演唱会",
-        "张远 路透",
-        "张远 物料",
-        "张远 呆呆鸟 周边",
-    ],
+    "xhs_selected_artists": ["0713", "sgqt", "zhangyuan", "suxing", "luhu"],
+    "xhs_max_pages": 12,
     "xhs_cookie": "",
     "weibo_cookie": "",
     "rsshub_urls": [],
@@ -46,12 +57,19 @@ SEED_EVENTS = [
         "venue": "大麦 / 猫眼 / 携程 / 飞猪",
         "price_info": "380 / 480 / 580 / 780 / 980 / 1280 元",
         "ticket_url": "https://www.damai.cn/",
+        "action_url": "https://www.damai.cn/",
+        "sale_status": "再次开票",
         "source_platform": "票务",
         "source_name": "官方票务",
         "source_url": "https://www.sina.cn/news/detail/5379227332906460.html",
         "description": "张远2026「远行」巡回演唱会特别版佛山跨年场门票于12月25日13:18在大麦、猫眼等官方渠道再次开售，每笔订单限购4张。",
         "cover_url": "",
         "media_type": "图文",
+        "group_name": "0713",
+        "artist_id": "zhangyuan",
+        "artist_name": "张远",
+        "artists_json": '["zhangyuan"]',
+        "priority": 2,
         "is_featured": 0,
         "is_manual": 0,
     },
@@ -66,12 +84,19 @@ SEED_EVENTS = [
         "venue": "佛山市南海体育中心体育场",
         "price_info": "380 / 480 / 580 / 780 / 980 / 1280 元",
         "ticket_url": "https://www.damai.cn/",
+        "action_url": "https://www.damai.cn/",
+        "sale_status": "售票中",
         "source_platform": "微博",
         "source_name": "张远工作室",
         "source_url": "https://www.sina.cn/media/6297785592",
         "description": "「远行」巡演跨年特别版，户外体育场星空公路舞台，演出时长约270分钟，跨越零点迎接2027。场馆地址：佛山市南海区狮山镇博爱中路62号。",
         "cover_url": "",
         "media_type": "演出",
+        "group_name": "0713",
+        "artist_id": "zhangyuan",
+        "artist_name": "张远",
+        "artists_json": '["zhangyuan"]',
+        "priority": 1,
         "is_featured": 1,
         "is_manual": 0,
     },
@@ -86,12 +111,19 @@ SEED_EVENTS = [
         "venue": "湖南广电",
         "price_info": "",
         "ticket_url": "",
+        "action_url": "",
+        "sale_status": "",
         "source_platform": "微博",
         "source_name": "全网行程汇总",
         "source_url": "https://www.sina.cn/news/detail/5377951551193131.html",
         "description": "张远2027年1月6日《声生不息》长沙站节目参与录制（具体安排以官方最终公布为准）。",
         "cover_url": "",
         "media_type": "图文",
+        "group_name": "0713",
+        "artist_id": "zhangyuan",
+        "artist_name": "张远",
+        "artists_json": '["zhangyuan"]',
+        "priority": 0,
         "is_featured": 0,
         "is_manual": 0,
     },
@@ -106,172 +138,19 @@ SEED_EVENTS = [
         "venue": "合肥少荃体育中心",
         "price_info": "待官宣",
         "ticket_url": "",
+        "action_url": "",
+        "sale_status": "已审批",
         "source_platform": "票务",
         "source_name": "安徽省文旅厅审批",
         "source_url": "https://www.sina.cn/news/detail/5378952903789176.html",
         "description": "张远「远行」巡回演唱会合肥站已通过安徽省文化和旅游厅审批，定档2027年2月27日（周六）于合肥少荃体育中心举办。",
         "cover_url": "",
         "media_type": "演出",
-        "is_featured": 0,
-        "is_manual": 0,
-    },
-    {
-        "uid": "seed-2026-12-20-100places",
-        "title": "《此生要去的100个地方》正片播出",
-        "category": "综艺",
-        "event_date": "2026-12-20",
-        "event_time": "21:00",
-        "end_date": "",
-        "city": "线上",
-        "venue": "CCTV-3 / 央视频 / 爱奇艺 / bilibili",
-        "price_info": "",
-        "ticket_url": "",
-        "source_platform": "微博",
-        "source_name": "张远工作室",
-        "source_url": "https://www.sina.cn/media/6297785592",
-        "description": "用脚步丈量每一寸土地，在远行中看见世界。央视三套、央视文艺、央视频、爱奇艺、bilibili同步播出。",
-        "cover_url": "",
-        "media_type": "视频",
-        "is_featured": 0,
-        "is_manual": 0,
-    },
-    {
-        "uid": "seed-2026-12-18-daidai-ip",
-        "title": "呆呆鸟的朋友们 · 校园搭子主题物料",
-        "category": "周边",
-        "event_date": "2026-12-18",
-        "event_time": "",
-        "end_date": "",
-        "city": "线上",
-        "venue": "呆呆鸟的朋友们官方微博",
-        "price_info": "",
-        "ticket_url": "",
-        "source_platform": "微博",
-        "source_name": "呆呆鸟的朋友们",
-        "source_url": "https://www.sina.cn/media/8212512536",
-        "description": "张远个人IP形象「呆呆鸟的朋友们」BIRDSFRIENDS 主题系列更新。",
-        "cover_url": "",
-        "media_type": "图文",
-        "is_featured": 0,
-        "is_manual": 0,
-    },
-    {
-        "uid": "seed-2026-12-17-100places-extra",
-        "title": "《此生要去的100个地方》云南腾冲站番外篇",
-        "category": "综艺",
-        "event_date": "2026-12-17",
-        "event_time": "19:30",
-        "end_date": "",
-        "city": "线上",
-        "venue": "爱奇艺 / bilibili",
-        "price_info": "",
-        "ticket_url": "",
-        "source_platform": "微博",
-        "source_name": "张远工作室",
-        "source_url": "https://www.sina.cn/media/6297785592",
-        "description": "行过林海，听风把时间放慢。《此生要去的100个地方》云南腾冲站番外篇上线。",
-        "cover_url": "",
-        "media_type": "视频",
-        "is_featured": 0,
-        "is_manual": 0,
-    },
-    {
-        "uid": "seed-2026-12-12-nanchang",
-        "title": "完美世界 INNC 演唱会 · 南昌站",
-        "category": "演出",
-        "event_date": "2026-12-12",
-        "event_time": "19:30",
-        "end_date": "",
-        "city": "南昌",
-        "venue": "南昌国际体育中心体育场",
-        "price_info": "",
-        "ticket_url": "",
-        "source_platform": "微博",
-        "source_name": "张远工作室",
-        "source_url": "https://www.sina.cn/media/6297785592",
-        "description": "带着热爱奔赴英雄城，现场献唱《梦》《天色晚了》等曲目，工作室已释出完整直拍。",
-        "cover_url": "",
-        "media_type": "视频",
-        "is_featured": 0,
-        "is_manual": 0,
-    },
-    {
-        "uid": "seed-2026-11-22-wanfeng",
-        "title": "新单曲《晚风》上线",
-        "category": "音乐",
-        "event_date": "2026-11-22",
-        "event_time": "10:00",
-        "end_date": "",
-        "city": "线上",
-        "venue": "QQ音乐 / 酷狗 / 酷我 (TME)",
-        "price_info": "",
-        "ticket_url": "",
-        "source_platform": "微博",
-        "source_name": "张远工作室",
-        "source_url": "https://www.sina.cn/media/6297785592",
-        "description": "单曲《晚风》于TME平台正式上线。一字一句细细推敲，最深的情愫，藏于举重若轻的字句间。",
-        "cover_url": "",
-        "media_type": "音源",
-        "is_featured": 0,
-        "is_manual": 0,
-    },
-    {
-        "uid": "seed-2026-11-20-wuyibushini",
-        "title": "《无一不是你》上线 & 《打歌2026》第十期",
-        "category": "音乐",
-        "event_date": "2026-11-20",
-        "event_time": "19:30",
-        "end_date": "",
-        "city": "线上",
-        "venue": "江苏卫视 / ai荔枝 / 各大音乐平台",
-        "price_info": "",
-        "ticket_url": "",
-        "source_platform": "微博",
-        "source_name": "张远工作室",
-        "source_url": "https://www.sina.cn/media/6297785592",
-        "description": "电视剧《十万狂花入梦来》守护曲《无一不是你》上线；同日晚《打歌2026》舞台《天色晚了》获本期“最能打歌曲”。",
-        "cover_url": "",
-        "media_type": "视频",
-        "is_featured": 0,
-        "is_manual": 0,
-    },
-    {
-        "uid": "seed-2026-11-16-sina-live",
-        "title": "新浪扫楼直播 · 畅聊「白日梦」跨年演唱会",
-        "category": "直播",
-        "event_date": "2026-11-16",
-        "event_time": "14:30",
-        "end_date": "",
-        "city": "北京",
-        "venue": "微博直播 / 新浪总部",
-        "price_info": "",
-        "ticket_url": "",
-        "source_platform": "微博",
-        "source_name": "张远工作室",
-        "source_url": "https://www.sina.cn/media/6297785592",
-        "description": "微博演出大赏新浪扫楼直播，分享「白日梦」跨年演唱会筹备故事与年终总结。",
-        "cover_url": "",
-        "media_type": "视频",
-        "is_featured": 0,
-        "is_manual": 0,
-    },
-    {
-        "uid": "seed-2026-11-11-mudanting",
-        "title": "新单曲《牡丹亭》全网上线",
-        "category": "音乐",
-        "event_date": "2026-11-11",
-        "event_time": "10:00",
-        "end_date": "",
-        "city": "线上",
-        "venue": "全网音乐平台",
-        "price_info": "",
-        "ticket_url": "",
-        "source_platform": "微博",
-        "source_name": "张远工作室",
-        "source_url": "https://www.sina.cn/media/6297785592",
-        "description": "借一场惊梦回望，容纳世间百般遗憾；以一曲温柔回响，安放每一份难平心事。",
-        "cover_url": "",
-        "media_type": "音源",
+        "group_name": "0713",
+        "artist_id": "zhangyuan",
+        "artist_name": "张远",
+        "artists_json": '["zhangyuan"]',
+        "priority": 1,
         "is_featured": 0,
         "is_manual": 0,
     },
@@ -292,6 +171,12 @@ SEED_FEEDS = [
         "images_json": "[]",
         "media_type": "图文",
         "likes": "",
+        "group_name": "0713",
+        "artist_id": "zhangyuan",
+        "artist_name": "张远",
+        "artists_json": '["zhangyuan"]',
+        "account_role": "票务",
+        "priority": 1,
     },
     {
         "uid": "feed-seed-2026-12-22-foshan-open",
@@ -307,83 +192,62 @@ SEED_FEEDS = [
         "images_json": "[]",
         "media_type": "图文",
         "likes": "",
-    },
-    {
-        "uid": "feed-seed-2026-12-20-studio-100",
-        "platform": "微博",
-        "category": "综艺",
-        "author": "张远工作室",
-        "title": "《此生要去的100个地方》今晚21:00播出",
-        "content": "用脚步丈量每一寸土地，在远行中看见世界，也遇见更松弛的自己。#此生要去的100个地方# 今晚21:00 央视三套、央视文艺、央视频、爱奇艺、bilibili同步播出。",
-        "url": "https://www.sina.cn/media/6297785592",
-        "published_at": "2026-12-20 16:03",
-        "tags": "综艺,央视三套",
-        "cover_url": "",
-        "images_json": "[]",
-        "media_type": "视频",
-        "likes": "679",
-    },
-    {
-        "uid": "feed-seed-2026-12-20-studio-stage",
-        "platform": "微博",
-        "category": "物料",
-        "author": "张远工作室",
-        "title": "舞台精修图 · 我们跨年见",
-        "content": "舞台亮起，旋律漫开。所有热爱在此汇聚，把这一刻的回响珍藏，我们跨年见！摄影：3M 妆发：杨梓轩 造型：栗爷。",
-        "url": "https://www.sina.cn/media/6297785592",
-        "published_at": "2026-12-20 00:18",
-        "tags": "物料,舞台精修",
-        "cover_url": "",
-        "images_json": "[]",
-        "media_type": "图文",
-        "likes": "573",
-    },
-    {
-        "uid": "feed-seed-2026-12-18-daidai",
-        "platform": "微博",
-        "category": "周边",
-        "author": "呆呆鸟的朋友们",
-        "title": "人，你的上学搭子会是鸟吗？",
-        "content": "人，你的上学搭子会是鸟吗？#呆呆鸟的朋友们##BIRDSFRIENDS# 全新呆呆鸟系列内容释出。",
-        "url": "https://www.sina.cn/media/8212512536",
-        "published_at": "2026-12-18 14:00",
-        "tags": "呆呆鸟,周边",
-        "cover_url": "",
-        "images_json": "[]",
-        "media_type": "图文",
-        "likes": "1425",
-    },
-    {
-        "uid": "feed-seed-2026-12-12-nanchang",
-        "platform": "微博",
-        "category": "物料",
-        "author": "张远工作室",
-        "title": "南昌站《梦》《天色晚了》直拍送达",
-        "content": "赴豫章之约，听雨声与歌声一同漫过江岸。今日份《梦》《天色晚了》现场直拍已发布。",
-        "url": "https://www.sina.cn/media/6297785592",
-        "published_at": "2026-12-12 22:59",
-        "tags": "直拍,演出物料",
-        "cover_url": "",
-        "images_json": "[]",
-        "media_type": "视频",
-        "likes": "740",
-    },
-    {
-        "uid": "feed-seed-2026-10-23-quadha",
-        "platform": "微博",
-        "category": "商务",
-        "author": "品牌联名速递",
-        "title": "张远 × 夸迪限定注光远行礼盒与小卡周边",
-        "content": "张远 × 夸迪限定「注光远行」礼盒及配套周边上线，含四款限定小卡。",
-        "url": "https://www.sina.cn/media/2782055027",
-        "published_at": "2026-10-23 12:00",
-        "tags": "商务,限定礼盒",
-        "cover_url": "",
-        "images_json": "[]",
-        "media_type": "图文",
-        "likes": "",
+        "group_name": "0713",
+        "artist_id": "zhangyuan",
+        "artist_name": "张远",
+        "artists_json": '["zhangyuan"]',
+        "account_role": "票务",
+        "priority": 2,
     },
 ]
+
+_GROUP_BY_ARTIST_CACHE: dict[str, str] = {}
+
+
+def _artist_group_lookup() -> dict[str, str]:
+    global _GROUP_BY_ARTIST_CACHE
+    if _GROUP_BY_ARTIST_CACHE:
+        return _GROUP_BY_ARTIST_CACHE
+    try:
+        import artists as artists_mod
+
+        _GROUP_BY_ARTIST_CACHE = {a["id"]: a["group"] for a in artists_mod.load_artists()}
+    except Exception:
+        _GROUP_BY_ARTIST_CACHE = {"zhangyuan": "0713"}
+    return _GROUP_BY_ARTIST_CACHE
+
+
+def _parse_artists_list(val: object, fallback_id: str = "zhangyuan") -> list[str]:
+    if isinstance(val, list):
+        items = [str(x).strip() for x in val if str(x).strip()]
+    elif isinstance(val, str) and val.strip():
+        try:
+            parsed = json.loads(val)
+            items = [str(x).strip() for x in parsed if str(x).strip()] if isinstance(parsed, list) else []
+        except Exception:
+            items = []
+    else:
+        items = []
+    if not items and fallback_id:
+        items = [fallback_id]
+    # Deduplicate preserving order
+    seen: set[str] = set()
+    out: list[str] = []
+    for x in items:
+        if x not in seen:
+            seen.add(x)
+            out.append(x)
+    return out
+
+
+def _infer_group_from_artists(artist_ids: list[str], fallback: str = "0713") -> str:
+    lookup = _artist_group_lookup()
+    groups = {lookup[aid] for aid in artist_ids if aid in lookup}
+    if len(groups) > 1:
+        return "跨团"
+    if len(groups) == 1:
+        return next(iter(groups))
+    return fallback or "0713"
 
 
 def get_conn() -> sqlite3.Connection:
@@ -409,7 +273,7 @@ def init_db() -> None:
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             uid TEXT UNIQUE NOT NULL,
             title TEXT NOT NULL,
-            category TEXT NOT NULL DEFAULT '动态',
+            category TEXT NOT NULL DEFAULT '活动',
             event_date TEXT NOT NULL,
             event_time TEXT DEFAULT '',
             end_date TEXT DEFAULT '',
@@ -417,12 +281,19 @@ def init_db() -> None:
             venue TEXT DEFAULT '',
             price_info TEXT DEFAULT '',
             ticket_url TEXT DEFAULT '',
+            action_url TEXT DEFAULT '',
+            sale_status TEXT DEFAULT '',
             source_platform TEXT DEFAULT '微博',
             source_name TEXT DEFAULT '',
             source_url TEXT DEFAULT '',
             description TEXT DEFAULT '',
             cover_url TEXT DEFAULT '',
             media_type TEXT DEFAULT '图文',
+            group_name TEXT DEFAULT '0713',
+            artist_id TEXT DEFAULT 'zhangyuan',
+            artist_name TEXT DEFAULT '张远',
+            artists_json TEXT DEFAULT '["zhangyuan"]',
+            priority INTEGER DEFAULT 0,
             is_featured INTEGER DEFAULT 0,
             is_manual INTEGER DEFAULT 0,
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
@@ -447,6 +318,12 @@ def init_db() -> None:
             images_json TEXT DEFAULT '[]',
             media_type TEXT DEFAULT '图文',
             likes TEXT DEFAULT '',
+            group_name TEXT DEFAULT '0713',
+            artist_id TEXT DEFAULT 'zhangyuan',
+            artist_name TEXT DEFAULT '张远',
+            artists_json TEXT DEFAULT '["zhangyuan"]',
+            account_role TEXT DEFAULT '',
+            priority INTEGER DEFAULT 0,
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         )
         """
@@ -461,14 +338,43 @@ def init_db() -> None:
         """
     )
 
-    # Seamless migration for existing v1 databases
+    # Seamless migration for v1/v2 databases
     _ensure_column(cur, "events", "cover_url", "TEXT DEFAULT ''")
     _ensure_column(cur, "events", "media_type", "TEXT DEFAULT '图文'")
+    _ensure_column(cur, "events", "group_name", "TEXT DEFAULT '0713'")
+    _ensure_column(cur, "events", "artist_id", "TEXT DEFAULT 'zhangyuan'")
+    _ensure_column(cur, "events", "artist_name", "TEXT DEFAULT '张远'")
+    _ensure_column(cur, "events", "artists_json", """TEXT DEFAULT '["zhangyuan"]'""")
+    _ensure_column(cur, "events", "priority", "INTEGER DEFAULT 0")
+    _ensure_column(cur, "events", "action_url", "TEXT DEFAULT ''")
+    _ensure_column(cur, "events", "sale_status", "TEXT DEFAULT ''")
+
     _ensure_column(cur, "feeds", "category", "TEXT DEFAULT '物料'")
     _ensure_column(cur, "feeds", "cover_url", "TEXT DEFAULT ''")
     _ensure_column(cur, "feeds", "images_json", "TEXT DEFAULT '[]'")
     _ensure_column(cur, "feeds", "media_type", "TEXT DEFAULT '图文'")
     _ensure_column(cur, "feeds", "likes", "TEXT DEFAULT ''")
+    _ensure_column(cur, "feeds", "group_name", "TEXT DEFAULT '0713'")
+    _ensure_column(cur, "feeds", "artist_id", "TEXT DEFAULT 'zhangyuan'")
+    _ensure_column(cur, "feeds", "artist_name", "TEXT DEFAULT '张远'")
+    _ensure_column(cur, "feeds", "artists_json", """TEXT DEFAULT '["zhangyuan"]'""")
+    _ensure_column(cur, "feeds", "account_role", "TEXT DEFAULT ''")
+    _ensure_column(cur, "feeds", "priority", "INTEGER DEFAULT 0")
+
+    # Normalize legacy categories and null/empty artist fields
+    cur.execute("UPDATE events SET category = '周边预售' WHERE category = '周边'")
+    cur.execute("UPDATE feeds SET category = '周边预售' WHERE category = '周边'")
+    cur.execute("UPDATE events SET group_name = '0713' WHERE group_name IS NULL OR group_name = ''")
+    cur.execute("UPDATE events SET artist_id = 'zhangyuan' WHERE artist_id IS NULL OR artist_id = ''")
+    cur.execute("UPDATE events SET artist_name = '张远' WHERE artist_name IS NULL OR artist_name = ''")
+    cur.execute("""UPDATE events SET artists_json = '["zhangyuan"]' WHERE artists_json IS NULL OR artists_json = '' OR artists_json = '[]'""")
+    cur.execute("UPDATE feeds SET group_name = '0713' WHERE group_name IS NULL OR group_name = ''")
+    cur.execute("UPDATE feeds SET artist_id = 'zhangyuan' WHERE artist_id IS NULL OR artist_id = ''")
+    cur.execute("UPDATE feeds SET artist_name = '张远' WHERE artist_name IS NULL OR artist_name = ''")
+    cur.execute("""UPDATE feeds SET artists_json = '["zhangyuan"]' WHERE artists_json IS NULL OR artists_json = '' OR artists_json = '[]'""")
+    cur.execute("UPDATE events SET action_url = ticket_url WHERE (action_url IS NULL OR action_url = '') AND ticket_url != ''")
+    cur.execute("UPDATE events SET priority = 2 WHERE priority = 0 AND category IN ('开票', '周边预售')")
+    cur.execute("UPDATE events SET priority = 1 WHERE priority = 0 AND category IN ('路演', '演出', '活动')")
 
     cur.execute("SELECT value FROM meta WHERE key = 'settings'")
     if cur.fetchone() is None:
@@ -477,20 +383,25 @@ def init_db() -> None:
             ("settings", json.dumps(DEFAULT_SETTINGS, ensure_ascii=False)),
         )
 
-    # Upsert verified seed events & feeds (idempotent via INSERT OR IGNORE)
+    deleted_uids = _get_deleted_uids_cur(cur)
+
     for ev in SEED_EVENTS:
+        if ev["uid"] in deleted_uids:
+            continue
         cur.execute(
             """
             INSERT OR IGNORE INTO events (
                 uid, title, category, event_date, event_time, end_date,
-                city, venue, price_info, ticket_url, source_platform,
-                source_name, source_url, description, cover_url, media_type,
-                is_featured, is_manual
+                city, venue, price_info, ticket_url, action_url, sale_status,
+                source_platform, source_name, source_url, description, cover_url,
+                media_type, group_name, artist_id, artist_name, artists_json,
+                priority, is_featured, is_manual
             ) VALUES (
                 :uid, :title, :category, :event_date, :event_time, :end_date,
-                :city, :venue, :price_info, :ticket_url, :source_platform,
-                :source_name, :source_url, :description, :cover_url, :media_type,
-                :is_featured, :is_manual
+                :city, :venue, :price_info, :ticket_url, :action_url, :sale_status,
+                :source_platform, :source_name, :source_url, :description, :cover_url,
+                :media_type, :group_name, :artist_id, :artist_name, :artists_json,
+                :priority, :is_featured, :is_manual
             )
             """,
             ev,
@@ -500,10 +411,12 @@ def init_db() -> None:
             """
             INSERT OR IGNORE INTO feeds (
                 uid, platform, category, author, title, content, url,
-                published_at, tags, cover_url, images_json, media_type, likes
+                published_at, tags, cover_url, images_json, media_type, likes,
+                group_name, artist_id, artist_name, artists_json, account_role, priority
             ) VALUES (
                 :uid, :platform, :category, :author, :title, :content, :url,
-                :published_at, :tags, :cover_url, :images_json, :media_type, :likes
+                :published_at, :tags, :cover_url, :images_json, :media_type, :likes,
+                :group_name, :artist_id, :artist_name, :artists_json, :account_role, :priority
             )
             """,
             fd,
@@ -518,6 +431,31 @@ def make_uid(prefix: str, *parts: str) -> str:
     return f"{prefix}-{hashlib.sha1(raw.encode('utf-8')).hexdigest()[:16]}"
 
 
+def _get_deleted_uids_cur(cur: sqlite3.Cursor) -> set[str]:
+    row = cur.execute("SELECT value FROM meta WHERE key = 'deleted_uids'").fetchone()
+    if not row:
+        return set()
+    try:
+        vals = json.loads(row["value"])
+        return {str(u) for u in vals if str(u)} if isinstance(vals, list) else set()
+    except Exception:
+        return set()
+
+
+def get_deleted_uids() -> set[str]:
+    conn = get_conn()
+    uids = _get_deleted_uids_cur(conn.cursor())
+    conn.close()
+    return uids
+
+
+def _save_deleted_uids_cur(cur: sqlite3.Cursor, uids: set[str]) -> None:
+    cur.execute(
+        "INSERT OR REPLACE INTO meta (key, value) VALUES ('deleted_uids', ?)",
+        (json.dumps(sorted(uids), ensure_ascii=False),),
+    )
+
+
 def get_settings() -> dict:
     conn = get_conn()
     row = conn.execute("SELECT value FROM meta WHERE key = 'settings'").fetchone()
@@ -529,10 +467,13 @@ def get_settings() -> dict:
         merged = dict(DEFAULT_SETTINGS)
         merged.update(stored)
         sources = dict(DEFAULT_SETTINGS["sources"])
-        sources.update(stored.get("sources", {}))
+        for k, v in (stored.get("sources") or {}).items():
+            if k in sources:
+                sources[k] = bool(v)
         merged["sources"] = sources
-        if not merged.get("xhs_keywords"):
-            merged["xhs_keywords"] = list(DEFAULT_SETTINGS["xhs_keywords"])
+        if not merged.get("xhs_selected_artists"):
+            merged["xhs_selected_artists"] = list(DEFAULT_SETTINGS["xhs_selected_artists"])
+        merged["xhs_max_pages"] = max(2, min(12, int(merged.get("xhs_max_pages", 12))))
         return merged
     except Exception:
         return dict(DEFAULT_SETTINGS)
@@ -547,10 +488,12 @@ def save_settings(new_settings: dict) -> dict:
         for k, v in new_settings["sources"].items():
             if k in current["sources"]:
                 current["sources"][k] = bool(v)
-    if "xhs_keywords" in new_settings and isinstance(new_settings["xhs_keywords"], list):
-        kws = [str(k).strip() for k in new_settings["xhs_keywords"] if str(k).strip()]
-        if kws:
-            current["xhs_keywords"] = kws[:8]
+    if "xhs_selected_artists" in new_settings and isinstance(new_settings["xhs_selected_artists"], list):
+        ids = [str(x).strip() for x in new_settings["xhs_selected_artists"] if str(x).strip()]
+        if ids:
+            current["xhs_selected_artists"] = ids[:18]
+    if "xhs_max_pages" in new_settings:
+        current["xhs_max_pages"] = max(2, min(12, int(new_settings["xhs_max_pages"])))
     if "xhs_cookie" in new_settings:
         current["xhs_cookie"] = str(new_settings["xhs_cookie"]).strip()
     if "weibo_cookie" in new_settings:
@@ -592,75 +535,193 @@ def get_last_sync() -> dict:
         return {"synced_at": "", "new_feeds": 0, "new_events": 0, "sources": {}}
 
 
-def list_events(category: str = "", query: str = "") -> list[dict]:
+def _matches_group_or_artist(item: dict, group: str, artist_id: str) -> bool:
+    arts = item.get("artists") or []
+    if artist_id and artist_id != "全部":
+        if item.get("artist_id") != artist_id and artist_id not in arts:
+            return False
+    if group and group != "全部":
+        if item.get("group_name") == group:
+            return True
+        if item.get("group_name") == "跨团":
+            lookup = _artist_group_lookup()
+            return any(lookup.get(a) == group for a in arts)
+        return False
+    return True
+
+
+def _decode_event_row(r: sqlite3.Row) -> dict:
+    item = dict(r)
+    item["artists"] = _parse_artists_list(item.get("artists_json"), item.get("artist_id") or "zhangyuan")
+    item["priority"] = int(item.get("priority") or 0)
+    return item
+
+
+def _decode_feed_row(r: sqlite3.Row) -> dict:
+    item = dict(r)
+    try:
+        item["images"] = json.loads(item.get("images_json") or "[]")
+    except Exception:
+        item["images"] = []
+    item["artists"] = _parse_artists_list(item.get("artists_json"), item.get("artist_id") or "zhangyuan")
+    item["priority"] = int(item.get("priority") or 0)
+    return item
+
+
+def list_events(category: str = "", query: str = "", group: str = "", artist_id: str = "") -> list[dict]:
     conn = get_conn()
     sql = "SELECT * FROM events WHERE 1=1"
-    params = []
+    params: list = []
     if category and category != "全部":
         sql += " AND category = ?"
         params.append(category)
     if query:
-        sql += " AND (title LIKE ? OR venue LIKE ? OR city LIKE ? OR description LIKE ?)"
+        sql += " AND (title LIKE ? OR venue LIKE ? OR city LIKE ? OR description LIKE ? OR artist_name LIKE ?)"
         q = f"%{query}%"
-        params.extend([q, q, q, q])
-    sql += " ORDER BY event_date ASC, event_time ASC, id DESC"
+        params.extend([q, q, q, q, q])
+    sql += " ORDER BY event_date ASC, priority DESC, event_time ASC, id DESC"
     rows = conn.execute(sql, params).fetchall()
     conn.close()
-    return [dict(r) for r in rows]
+
+    decoded = [_decode_event_row(r) for r in rows]
+    if (group and group != "全部") or (artist_id and artist_id != "全部"):
+        decoded = [e for e in decoded if _matches_group_or_artist(e, group, artist_id)]
+    return decoded
 
 
 def get_event(event_id: int) -> dict | None:
     conn = get_conn()
     row = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
     conn.close()
-    return dict(row) if row else None
+    return _decode_event_row(row) if row else None
+
+
+def _enrich_existing_event(cur: sqlite3.Cursor, existing: sqlite3.Row, ev: dict, new_artists: list[str]) -> None:
+    old_artists = _parse_artists_list(existing["artists_json"], existing["artist_id"])
+    merged_artists = _parse_artists_list(old_artists + new_artists, existing["artist_id"])
+    merged_group = _infer_group_from_artists(merged_artists, existing["group_name"])
+
+    price_info = existing["price_info"]
+    if (not price_info or price_info == "待官宣") and ev.get("price_info"):
+        price_info = ev["price_info"]
+
+    ticket_url = existing["ticket_url"]
+    if (not ticket_url or ticket_url == "https://www.damai.cn/") and ev.get("ticket_url"):
+        ticket_url = ev["ticket_url"]
+
+    action_url = existing["action_url"]
+    if (not action_url or action_url == "https://www.damai.cn/") and (ev.get("action_url") or ev.get("ticket_url")):
+        action_url = ev.get("action_url") or ev.get("ticket_url") or action_url
+
+    cover_url = existing["cover_url"] or ev.get("cover_url", "")
+    sale_status = existing["sale_status"] or ev.get("sale_status", "")
+    if ev.get("source_platform") == "猫眼" and ev.get("sale_status"):
+        sale_status = ev["sale_status"]
+    venue = existing["venue"] if len(existing["venue"] or "") >= len(ev.get("venue") or "") else ev.get("venue", "")
+    event_time = existing["event_time"] or ev.get("event_time", "")
+    priority = max(int(existing["priority"] or 0), int(ev.get("priority") or 0))
+
+    cur.execute(
+        """
+        UPDATE events SET
+            price_info = ?, ticket_url = ?, action_url = ?, cover_url = ?,
+            sale_status = ?, venue = ?, event_time = ?, priority = ?,
+            group_name = ?, artists_json = ?
+        WHERE id = ?
+        """,
+        (
+            price_info,
+            ticket_url,
+            action_url,
+            cover_url,
+            sale_status,
+            venue,
+            event_time,
+            priority,
+            merged_group,
+            json.dumps(merged_artists, ensure_ascii=False),
+            existing["id"],
+        ),
+    )
 
 
 def upsert_event(ev: dict) -> bool:
     conn = get_conn()
     cur = conn.cursor()
 
-    existing = cur.execute("SELECT id FROM events WHERE uid = ?", (ev["uid"],)).fetchone()
+    artist_id = str(ev.get("artist_id") or "zhangyuan").strip()
+    artist_name = str(ev.get("artist_name") or "张远").strip()
+    new_artists = _parse_artists_list(ev.get("artists") or ev.get("artists_json"), artist_id)
+    group_name = str(ev.get("group_name") or _infer_group_from_artists(new_artists, "0713")).strip()
+
+    existing = cur.execute("SELECT * FROM events WHERE uid = ?", (ev["uid"],)).fetchone()
     if existing:
+        _enrich_existing_event(cur, existing, ev, new_artists)
+        conn.commit()
         conn.close()
         return False
 
-    same_day = cur.execute(
-        "SELECT id, title FROM events WHERE event_date = ?", (ev["event_date"],)
-    ).fetchall()
+    same_day = cur.execute("SELECT * FROM events WHERE event_date = ?", (ev["event_date"],)).fetchall()
     norm_new = _normalize(ev["title"])
+    new_city = (ev.get("city") or "").strip()
+    new_cat = (ev.get("category") or "活动").strip()
+    show_cats = {"演出", "开票"}
+
     for row in same_day:
+        old_artists = _parse_artists_list(row["artists_json"], row["artist_id"])
+        overlap = bool(set(new_artists) & set(old_artists))
+        if not overlap:
+            continue
         norm_old = _normalize(row["title"])
-        if norm_new and norm_old and (norm_new in norm_old or norm_old in norm_new):
+        title_match = bool(norm_new and norm_old and (norm_new in norm_old or norm_old in norm_new))
+        city_show_match = bool(
+            new_city
+            and new_city != "线上"
+            and new_city == (row["city"] or "").strip()
+            and new_cat in show_cats
+            and (row["category"] or "") in show_cats
+        )
+        if title_match or city_show_match:
+            _enrich_existing_event(cur, row, ev, new_artists)
+            conn.commit()
             conn.close()
             return False
 
+    action_url = str(ev.get("action_url") or ev.get("ticket_url") or "").strip()
     cur.execute(
         """
         INSERT INTO events (
             uid, title, category, event_date, event_time, end_date,
-            city, venue, price_info, ticket_url, source_platform,
-            source_name, source_url, description, cover_url, media_type,
-            is_featured, is_manual
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            city, venue, price_info, ticket_url, action_url, sale_status,
+            source_platform, source_name, source_url, description, cover_url,
+            media_type, group_name, artist_id, artist_name, artists_json,
+            priority, is_featured, is_manual
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             ev["uid"],
             ev["title"],
-            ev.get("category", "物料"),
+            "周边预售" if new_cat == "周边" else new_cat,
             ev["event_date"],
             ev.get("event_time", ""),
             ev.get("end_date", ""),
-            ev.get("city", ""),
+            new_city,
             ev.get("venue", ""),
             ev.get("price_info", ""),
             ev.get("ticket_url", ""),
+            action_url,
+            ev.get("sale_status", ""),
             ev.get("source_platform", "微博"),
             ev.get("source_name", ""),
             ev.get("source_url", ""),
             ev.get("description", ""),
             ev.get("cover_url", ""),
             ev.get("media_type", "图文"),
+            group_name,
+            artist_id,
+            artist_name,
+            json.dumps(new_artists, ensure_ascii=False),
+            int(ev.get("priority", 0)),
             int(ev.get("is_featured", 0)),
             int(ev.get("is_manual", 0)),
         ),
@@ -672,16 +733,32 @@ def upsert_event(ev: dict) -> bool:
 
 def delete_event(event_id: int) -> bool:
     conn = get_conn()
-    cur = conn.execute("DELETE FROM events WHERE id = ?", (event_id,))
+    cur = conn.cursor()
+    row = cur.execute("SELECT uid FROM events WHERE id = ?", (event_id,)).fetchone()
+    if not row:
+        conn.close()
+        return False
+    uid = row["uid"]
+    cur.execute("DELETE FROM events WHERE id = ?", (event_id,))
+    deleted = _get_deleted_uids_cur(cur)
+    deleted.add(uid)
+    _save_deleted_uids_cur(cur, deleted)
     conn.commit()
     conn.close()
-    return cur.rowcount > 0
+    return True
 
 
-def list_feeds(platform: str = "", category: str = "", query: str = "", limit: int = 120) -> list[dict]:
+def list_feeds(
+    platform: str = "",
+    category: str = "",
+    query: str = "",
+    group: str = "",
+    artist_id: str = "",
+    limit: int = 350,
+) -> list[dict]:
     conn = get_conn()
     sql = "SELECT * FROM feeds WHERE 1=1"
-    params = []
+    params: list = []
     if platform and platform != "全部":
         sql += " AND platform = ?"
         params.append(platform)
@@ -689,68 +766,81 @@ def list_feeds(platform: str = "", category: str = "", query: str = "", limit: i
         sql += " AND category = ?"
         params.append(category)
     if query:
-        sql += " AND (title LIKE ? OR content LIKE ? OR author LIKE ? OR tags LIKE ?)"
+        sql += " AND (title LIKE ? OR content LIKE ? OR author LIKE ? OR tags LIKE ? OR artist_name LIKE ?)"
         q = f"%{query}%"
-        params.extend([q, q, q, q])
-    sql += " ORDER BY published_at DESC, id DESC LIMIT ?"
-    params.append(limit)
+        params.extend([q, q, q, q, q])
+    sql += " ORDER BY published_at DESC, priority DESC, id DESC LIMIT ?"
+    params.append(max(limit, 800) if (group and group != "全部") or (artist_id and artist_id != "全部") else limit)
     rows = conn.execute(sql, params).fetchall()
     conn.close()
 
-    out = []
-    for r in rows:
-        item = dict(r)
-        try:
-            item["images"] = json.loads(item.get("images_json") or "[]")
-        except Exception:
-            item["images"] = []
-        out.append(item)
-    return out
+    decoded = [_decode_feed_row(r) for r in rows]
+    if (group and group != "全部") or (artist_id and artist_id != "全部"):
+        decoded = [f for f in decoded if _matches_group_or_artist(f, group, artist_id)][:limit]
+    return decoded
 
 
 def upsert_feed(fd: dict) -> bool:
     conn = get_conn()
     cur = conn.cursor()
-    existing = cur.execute("SELECT id, cover_url FROM feeds WHERE uid = ?", (fd["uid"],)).fetchone()
+
+    artist_id = str(fd.get("artist_id") or "zhangyuan").strip()
+    artist_name = str(fd.get("artist_name") or "张远").strip()
+    new_artists = _parse_artists_list(fd.get("artists") or fd.get("artists_json"), artist_id)
+    group_name = str(fd.get("group_name") or _infer_group_from_artists(new_artists, "0713")).strip()
+
+    images_val = fd.get("images_json")
+    if not images_val and isinstance(fd.get("images"), list):
+        images_val = json.dumps(fd["images"], ensure_ascii=False)
+    images_val = images_val or "[]"
+
+    existing = cur.execute("SELECT * FROM feeds WHERE uid = ?", (fd["uid"],)).fetchone()
     if existing:
-        # Backfill cover/images if previously empty
-        if not existing["cover_url"] and fd.get("cover_url"):
-            cur.execute(
-                "UPDATE feeds SET cover_url = ?, images_json = ?, likes = ? WHERE id = ?",
-                (
-                    fd.get("cover_url", ""),
-                    fd.get("images_json", "[]"),
-                    fd.get("likes", ""),
-                    existing["id"],
-                ),
-            )
-            conn.commit()
+        old_artists = _parse_artists_list(existing["artists_json"], existing["artist_id"])
+        merged_artists = _parse_artists_list(old_artists + new_artists, existing["artist_id"])
+        merged_group = _infer_group_from_artists(merged_artists, existing["group_name"])
+        cover_url = existing["cover_url"] or fd.get("cover_url", "")
+        imgs = existing["images_json"] if existing["images_json"] not in ("", "[]", None) else images_val
+        likes = fd.get("likes", "") or existing["likes"]
+        priority = max(int(existing["priority"] or 0), int(fd.get("priority") or 0))
+        cur.execute(
+            """
+            UPDATE feeds SET cover_url = ?, images_json = ?, likes = ?, priority = ?, group_name = ?, artists_json = ?
+            WHERE id = ?
+            """,
+            (cover_url, imgs, str(likes), priority, merged_group, json.dumps(merged_artists, ensure_ascii=False), existing["id"]),
+        )
+        conn.commit()
         conn.close()
         return False
 
     prefix = _normalize(fd.get("content", ""))[:36]
     if prefix:
-        recent = cur.execute("SELECT content FROM feeds ORDER BY id DESC LIMIT 80").fetchall()
+        recent = cur.execute(
+            "SELECT content, artist_id, platform FROM feeds ORDER BY id DESC LIMIT 180"
+        ).fetchall()
         for r in recent:
-            if _normalize(r["content"])[:36] == prefix:
-                conn.close()
-                return False
+            if r["artist_id"] == artist_id and r["platform"] == fd.get("platform", "全网"):
+                if _normalize(r["content"])[:36] == prefix:
+                    conn.close()
+                    return False
 
-    images_val = fd.get("images_json")
-    if not images_val and isinstance(fd.get("images"), list):
-        images_val = json.dumps(fd["images"], ensure_ascii=False)
+    cat = str(fd.get("category", "物料")).strip()
+    if cat == "周边":
+        cat = "周边预售"
 
     cur.execute(
         """
         INSERT INTO feeds (
             uid, platform, category, author, title, content, url,
-            published_at, tags, cover_url, images_json, media_type, likes
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            published_at, tags, cover_url, images_json, media_type, likes,
+            group_name, artist_id, artist_name, artists_json, account_role, priority
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             fd["uid"],
             fd.get("platform", "全网"),
-            fd.get("category", "物料"),
+            cat,
             fd.get("author", ""),
             fd.get("title", ""),
             fd["content"],
@@ -758,14 +848,134 @@ def upsert_feed(fd: dict) -> bool:
             fd.get("published_at") or "",
             fd.get("tags", ""),
             fd.get("cover_url", ""),
-            images_val or "[]",
+            images_val,
             fd.get("media_type", "图文"),
             str(fd.get("likes", "")),
+            group_name,
+            artist_id,
+            artist_name,
+            json.dumps(new_artists, ensure_ascii=False),
+            fd.get("account_role", ""),
+            int(fd.get("priority", 0)),
         ),
     )
     conn.commit()
     conn.close()
     return True
+
+
+def export_local_snapshot(path: Path | None = None) -> dict:
+    """Export non-secret local-only state (manual events, XHS feeds, deleted UIDs)."""
+    target = Path(path) if path else LOCAL_SNAPSHOT_PATH
+    conn = get_conn()
+    manual_rows = conn.execute(
+        "SELECT * FROM events WHERE is_manual = 1 ORDER BY event_date ASC, id ASC"
+    ).fetchall()
+    xhs_rows = conn.execute(
+        "SELECT * FROM feeds WHERE platform = '小红书' OR uid LIKE 'xhsb-%' ORDER BY published_at DESC LIMIT 120"
+    ).fetchall()
+    deleted_uids = sorted(_get_deleted_uids_cur(conn.cursor()))
+    conn.close()
+
+    manual_events = []
+    for r in manual_rows:
+        item = _decode_event_row(r)
+        item.pop("id", None)
+        manual_events.append(item)
+
+    xhs_feeds = []
+    for r in xhs_rows:
+        item = _decode_feed_row(r)
+        item.pop("id", None)
+        xhs_feeds.append(item)
+
+    payload = {
+        "manual_events": manual_events,
+        "xhs_feeds": xhs_feeds,
+        "deleted_uids": deleted_uids,
+    }
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".snap-", suffix=".json", dir=str(target.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(payload, fh, ensure_ascii=False, indent=2)
+            fh.write("\n")
+        os.replace(tmp_name, str(target))
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+    return {
+        "manual_events": len(manual_events),
+        "xhs_feeds": len(xhs_feeds),
+        "deleted_uids": len(deleted_uids),
+    }
+
+
+def import_local_snapshot(path: Path | None = None) -> dict:
+    """Merge non-secret local snapshot into current DB, honoring deletions."""
+    target = Path(path) if path else LOCAL_SNAPSHOT_PATH
+    if not target.is_file():
+        return {"manual_events": 0, "xhs_feeds": 0, "deleted_uids": 0}
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+    except Exception:
+        return {"manual_events": 0, "xhs_feeds": 0, "deleted_uids": 0}
+
+    deleted_uids = {str(u) for u in (data.get("deleted_uids") or []) if str(u)}
+    if deleted_uids:
+        conn = get_conn()
+        cur = conn.cursor()
+        merged_del = _get_deleted_uids_cur(cur) | deleted_uids
+        _save_deleted_uids_cur(cur, merged_del)
+        for uid in merged_del:
+            cur.execute("DELETE FROM events WHERE uid = ?", (uid,))
+        conn.commit()
+        conn.close()
+
+    ev_added = 0
+    for ev in data.get("manual_events") or []:
+        if not ev.get("uid") or ev["uid"] in deleted_uids:
+            continue
+        ev = dict(ev)
+        ev["is_manual"] = 1
+        if upsert_event(ev):
+            ev_added += 1
+
+    fd_added = 0
+    for fd in data.get("xhs_feeds") or []:
+        if not fd.get("uid") or not fd.get("content"):
+            continue
+        if upsert_feed(fd):
+            fd_added += 1
+
+    return {"manual_events": ev_added, "xhs_feeds": fd_added, "deleted_uids": len(deleted_uids)}
+
+
+def hydrate_from_site_data(payload: dict) -> dict:
+    """Hydrate rolling cloud history from an existing site-data.json payload."""
+    if not isinstance(payload, dict):
+        return {"events": 0, "feeds": 0}
+    deleted = get_deleted_uids()
+    ev_added = 0
+    for ev in payload.get("events") or []:
+        if not isinstance(ev, dict) or not ev.get("uid") or not ev.get("event_date"):
+            continue
+        if ev["uid"] in deleted:
+            continue
+        if upsert_event(ev):
+            ev_added += 1
+
+    fd_added = 0
+    for fd in payload.get("feeds") or []:
+        if not isinstance(fd, dict) or not fd.get("uid") or not fd.get("content"):
+            continue
+        if upsert_feed(fd):
+            fd_added += 1
+
+    return {"events": ev_added, "feeds": fd_added}
 
 
 def _normalize(text: str) -> str:

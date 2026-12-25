@@ -1,6 +1,8 @@
-# Local Python & browser automation state (never commit private cookies!)
+# Local Python, SQLite DB & browser automation state (never commit private cookies!)
 .venv/
 __pycache__/
 *.pyc
+data/withyuan.db
 data/browser_profile/
+.superpowers/
 .DS_Store
