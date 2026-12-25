@@ -1,0 +1,2049 @@
+[
+  {
+    "id": "0713",
+    "name": "0713 / 厚米团",
+    "group": "0713",
+    "group_label": "0713 再就业男团",
+    "is_group": true,
+    "sort_order": 0,
+    "enabled": true,
+    "aliases": ["0713", "再就业男团", "厚米团", "就业厚米团", "快乐再出发", "快乐老友记", "快乐老友", "欢迎来到蘑菇屋"],
+    "maoyan_keyword": "再就业男团",
+    "netease_artist_id": "",
+    "news_queries": [
+      "再就业男团 OR 厚米团 演唱会 OR 开票 OR 音乐节",
+      "快乐再出发 OR 快乐老友记 录制 OR 周边 OR 路演"
+    ],
+    "xhs_keywords": [
+      "0713 开票 演唱会 音乐节",
+      "再就业男团 周边 预售 活动"
+    ],
+    "accounts": [
+      {
+        "id": "wb-0713-klzcf",
+        "platform": "微博",
+        "role": "团体官号",
+        "name": "快乐再出发官微",
+        "handle": "@快乐再出发官微",
+        "url": "https://weibo.com/u/6729667216",
+        "weibo_uid": "6729667216",
+        "sina_media_id": "6729667216",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-0713-kllyj",
+        "platform": "微博",
+        "role": "团体官号",
+        "name": "快乐老友记官微",
+        "handle": "@快乐老友记官微",
+        "url": "https://weibo.com/u/3196372733",
+        "weibo_uid": "3196372733",
+        "sina_media_id": "3196372733",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "xhs-0713-search",
+        "platform": "小红书",
+        "role": "团体官号",
+        "name": "0713 / 厚米团动态",
+        "handle": "0713再就业男团",
+        "url": "https://www.xiaohongshu.com/search_result?keyword=0713%E5%86%8D%E5%B0%B1%E4%B8%9A%E7%94%B7%E5%9B%A2",
+        "sync_mode": "local_browser",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "dy-0713-search",
+        "platform": "抖音",
+        "role": "团体官号",
+        "name": "0713 / 快乐老友记",
+        "handle": "0713再就业男团",
+        "url": "https://www.douyin.com/search/%E5%86%8D%E5%B0%B1%E4%B8%9A%E7%94%B7%E5%9B%A2",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "bili-0713-search",
+        "platform": "B站",
+        "role": "团体官号",
+        "name": "0713 舞台与团综",
+        "handle": "0713",
+        "url": "https://search.bilibili.com/all?keyword=0713%E5%86%8D%E5%B0%B1%E4%B8%9A%E7%94%B7%E5%9B%A2",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "damai-0713",
+        "platform": "大麦",
+        "role": "票务",
+        "name": "大麦 · 再就业男团演出",
+        "handle": "大麦搜索",
+        "url": "https://search.damai.cn/search.htm?keyword=%E5%86%8D%E5%B0%B1%E4%B8%9A%E7%94%B7%E5%9B%A2",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "zhangyuan",
+    "name": "张远",
+    "group": "0713",
+    "group_label": "0713 再就业男团",
+    "is_group": false,
+    "sort_order": 1,
+    "enabled": true,
+    "aliases": ["张远", "张远Bird", "远行", "白日梦", "呆呆鸟", "BIRDSFRIENDS", "元宝信箱"],
+    "maoyan_keyword": "张远",
+    "netease_artist_id": "10695",
+    "news_queries": [
+      "张远 开票 OR 演唱会 OR 远行 OR 路演",
+      "张远 周边 OR 预售 OR 呆呆鸟 OR 活动"
+    ],
+    "xhs_keywords": [
+      "张远 开票 演唱会 行程",
+      "张远 呆呆鸟 周边 预售 路演"
+    ],
+    "accounts": [
+      {
+        "id": "wb-zy-self",
+        "platform": "微博",
+        "role": "本人",
+        "name": "张远Bird",
+        "handle": "@张远Bird",
+        "url": "https://weibo.com/u/1660399881",
+        "weibo_uid": "1660399881",
+        "sina_media_id": "1660399881",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-zy-studio",
+        "platform": "微博",
+        "role": "工作室",
+        "name": "张远工作室",
+        "handle": "@张远工作室",
+        "url": "https://weibo.com/u/6297785592",
+        "weibo_uid": "6297785592",
+        "sina_media_id": "6297785592",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-zy-daidai",
+        "platform": "微博",
+        "role": "周边/IP",
+        "name": "呆呆鸟的朋友们",
+        "handle": "@呆呆鸟的朋友们",
+        "url": "https://weibo.com/u/8212512536",
+        "weibo_uid": "8212512536",
+        "sina_media_id": "8212512536",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-zy-fans",
+        "platform": "微博",
+        "role": "后援/行程",
+        "name": "元宝信箱",
+        "handle": "@元宝信箱",
+        "url": "https://weibo.com/u/6997623266",
+        "weibo_uid": "6997623266",
+        "sina_media_id": "6997623266",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "ncm-zy",
+        "platform": "网易云",
+        "role": "音乐",
+        "name": "张远 · 网易云音乐",
+        "handle": "艺人ID 10695",
+        "url": "https://music.163.com/#/artist?id=10695",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "maoyan-zy",
+        "platform": "猫眼",
+        "role": "票务",
+        "name": "猫眼演出 · 张远",
+        "handle": "自动监测开票",
+        "url": "https://show.maoyan.com/qqw#/search?k=%E5%BC%A0%E8%BF%9C",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "damai-zy",
+        "platform": "大麦",
+        "role": "票务",
+        "name": "大麦 · 张远演出",
+        "handle": "官方购票",
+        "url": "https://search.damai.cn/search.htm?keyword=%E5%BC%A0%E8%BF%9C",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "xhs-zy-self",
+        "platform": "小红书",
+        "role": "本人",
+        "name": "小红书 · 张远",
+        "handle": "张远",
+        "url": "https://www.xiaohongshu.com/search_result?keyword=%E5%BC%A0%E8%BF%9C",
+        "sync_mode": "local_browser",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "dy-zy-self",
+        "platform": "抖音",
+        "role": "本人",
+        "name": "抖音 · 张远",
+        "handle": "张远",
+        "url": "https://www.douyin.com/search/%E5%BC%A0%E8%BF%9C",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "bili-zy-self",
+        "platform": "B站",
+        "role": "本人",
+        "name": "B站 · 张远",
+        "handle": "张远",
+        "url": "https://search.bilibili.com/upuser?keyword=%E5%BC%A0%E8%BF%9C",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "qqm-zy",
+        "platform": "QQ音乐",
+        "role": "音乐",
+        "name": "QQ音乐 · 张远",
+        "handle": "张远",
+        "url": "https://y.qq.com/n/ryqq/search?w=%E5%BC%A0%E8%BF%9C",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "suxing",
+    "name": "苏醒",
+    "group": "0713",
+    "group_label": "0713 再就业男团",
+    "is_group": false,
+    "sort_order": 2,
+    "enabled": true,
+    "aliases": ["苏醒", "苏醒AllenSu", "AllenSu", "裂哥", "裂哥Splitman", "情歌而已"],
+    "maoyan_keyword": "苏醒",
+    "netease_artist_id": "4938",
+    "news_queries": [
+      "苏醒 开票 OR 演唱会 OR 情歌而已 OR 路演",
+      "苏醒 周边 OR 预售 OR 快闪 OR 活动"
+    ],
+    "xhs_keywords": [
+      "苏醒 开票 演唱会 巡演",
+      "苏醒 周边 预售 快闪 路演"
+    ],
+    "accounts": [
+      {
+        "id": "wb-sx-self",
+        "platform": "微博",
+        "role": "本人",
+        "name": "苏醒AllenSu",
+        "handle": "@苏醒AllenSu",
+        "url": "https://weibo.com/u/1296241304",
+        "weibo_uid": "1296241304",
+        "sina_media_id": "1296241304",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-sx-studio",
+        "platform": "微博",
+        "role": "工作室",
+        "name": "苏醒工作室",
+        "handle": "@苏醒工作室",
+        "url": "https://weibo.com/u/5000780628",
+        "weibo_uid": "5000780628",
+        "sina_media_id": "5000780628",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-sx-splitman",
+        "platform": "微博",
+        "role": "周边/IP",
+        "name": "裂哥Splitman",
+        "handle": "@裂哥Splitman",
+        "url": "https://weibo.com/u/2356341370",
+        "weibo_uid": "2356341370",
+        "sina_media_id": "2356341370",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "bili-sx-self",
+        "platform": "B站",
+        "role": "本人",
+        "name": "苏醒 · B站官方空间",
+        "handle": "UID 24659626",
+        "url": "https://space.bilibili.com/24659626",
+        "sync_mode": "direct_link",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "ig-sx-self",
+        "platform": "Instagram",
+        "role": "本人",
+        "name": "Instagram · allensu0305",
+        "handle": "@allensu0305",
+        "url": "https://www.instagram.com/allensu0305/",
+        "sync_mode": "direct_link",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "ncm-sx",
+        "platform": "网易云",
+        "role": "音乐",
+        "name": "苏醒 · 网易云音乐",
+        "handle": "艺人ID 4938",
+        "url": "https://music.163.com/#/artist?id=4938",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "maoyan-sx",
+        "platform": "猫眼",
+        "role": "票务",
+        "name": "猫眼演出 · 苏醒",
+        "handle": "自动监测开票",
+        "url": "https://show.maoyan.com/qqw#/search?k=%E8%8B%8F%E9%86%92",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "damai-sx",
+        "platform": "大麦",
+        "role": "票务",
+        "name": "大麦 · 苏醒演出",
+        "handle": "官方购票",
+        "url": "https://search.damai.cn/search.htm?keyword=%E8%8B%8F%E9%86%92",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "xhs-sx-self",
+        "platform": "小红书",
+        "role": "本人",
+        "name": "小红书 · 苏醒",
+        "handle": "苏醒",
+        "url": "https://www.xiaohongshu.com/search_result?keyword=%E8%8B%8F%E9%86%92",
+        "sync_mode": "local_browser",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "dy-sx-self",
+        "platform": "抖音",
+        "role": "本人",
+        "name": "抖音 · 苏醒",
+        "handle": "苏醒AllenSu",
+        "url": "https://www.douyin.com/search/%E8%8B%8F%E9%86%92",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "qqm-sx",
+        "platform": "QQ音乐",
+        "role": "音乐",
+        "name": "QQ音乐 · 苏醒",
+        "handle": "苏醒",
+        "url": "https://y.qq.com/n/ryqq/search?w=%E8%8B%8F%E9%86%92",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "luhu",
+    "name": "陆虎",
+    "group": "0713",
+    "group_label": "0713 再就业男团",
+    "is_group": false,
+    "sort_order": 3,
+    "enabled": true,
+    "aliases": ["陆虎", "陆虎ING", "像你这样的朋友", "虎吉"],
+    "maoyan_keyword": "陆虎",
+    "netease_artist_id": "3793",
+    "news_queries": [
+      "陆虎 演唱会 OR 开票 OR 音乐节 OR 巡演",
+      "陆虎 歌手 周边 OR 预售 OR 路演 OR 活动"
+    ],
+    "xhs_keywords": [
+      "陆虎 演唱会 开票 巡演",
+      "陆虎 周边 预售 路演 活动"
+    ],
+    "accounts": [
+      {
+        "id": "wb-lh-self",
+        "platform": "微博",
+        "role": "本人",
+        "name": "陆虎ING",
+        "handle": "@陆虎ING",
+        "url": "https://weibo.com/u/1240959311",
+        "weibo_uid": "1240959311",
+        "sina_media_id": "1240959311",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-lh-studio",
+        "platform": "微博",
+        "role": "工作室",
+        "name": "陆虎工作室",
+        "handle": "@陆虎工作室",
+        "url": "https://weibo.com/u/7823839072",
+        "weibo_uid": "7823839072",
+        "sina_media_id": "7823839072",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "ncm-lh",
+        "platform": "网易云",
+        "role": "音乐",
+        "name": "陆虎 · 网易云音乐",
+        "handle": "艺人ID 3793",
+        "url": "https://music.163.com/#/artist?id=3793",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "maoyan-lh",
+        "platform": "猫眼",
+        "role": "票务",
+        "name": "猫眼演出 · 陆虎",
+        "handle": "自动监测开票",
+        "url": "https://show.maoyan.com/qqw#/search?k=%E9%99%86%E8%99%8E",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "damai-lh",
+        "platform": "大麦",
+        "role": "票务",
+        "name": "大麦 · 陆虎演出",
+        "handle": "官方购票",
+        "url": "https://search.damai.cn/search.htm?keyword=%E9%99%86%E8%99%8E",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "xhs-lh-self",
+        "platform": "小红书",
+        "role": "本人",
+        "name": "小红书 · 陆虎",
+        "handle": "陆虎ING",
+        "url": "https://www.xiaohongshu.com/search_result?keyword=%E9%99%86%E8%99%8E",
+        "sync_mode": "local_browser",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "dy-lh-self",
+        "platform": "抖音",
+        "role": "本人",
+        "name": "抖音 · 陆虎",
+        "handle": "陆虎",
+        "url": "https://www.douyin.com/search/%E9%99%86%E8%99%8E",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "bili-lh-self",
+        "platform": "B站",
+        "role": "本人",
+        "name": "B站 · 陆虎",
+        "handle": "陆虎",
+        "url": "https://search.bilibili.com/upuser?keyword=%E9%99%86%E8%99%8E",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "qqm-lh",
+        "platform": "QQ音乐",
+        "role": "音乐",
+        "name": "QQ音乐 · 陆虎",
+        "handle": "陆虎",
+        "url": "https://y.qq.com/n/ryqq/search?w=%E9%99%86%E8%99%8E",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "chenchusheng",
+    "name": "陈楚生",
+    "group": "0713",
+    "group_label": "0713 再就业男团",
+    "is_group": false,
+    "sort_order": 4,
+    "enabled": true,
+    "aliases": ["陈楚生", "荒芜之境", "棱"],
+    "maoyan_keyword": "陈楚生",
+    "netease_artist_id": "2124",
+    "news_queries": [
+      "陈楚生 开票 OR 演唱会 OR 荒芜之境 OR 音乐节",
+      "陈楚生 周边 OR 预售 OR 路演 OR 活动"
+    ],
+    "xhs_keywords": [
+      "陈楚生 演唱会 开票 巡演",
+      "陈楚生 周边 预售 活动"
+    ],
+    "accounts": [
+      {
+        "id": "wb-ccs-self",
+        "platform": "微博",
+        "role": "本人",
+        "name": "陈楚生",
+        "handle": "@陈楚生",
+        "url": "https://weibo.com/u/1296234914",
+        "weibo_uid": "1296234914",
+        "sina_media_id": "1296234914",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-ccs-studio",
+        "platform": "微博",
+        "role": "工作室",
+        "name": "陈楚生工作室",
+        "handle": "@陈楚生工作室",
+        "url": "https://weibo.com/u/5448924854",
+        "weibo_uid": "5448924854",
+        "sina_media_id": "5448924854",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "bili-ccs-self",
+        "platform": "B站",
+        "role": "本人",
+        "name": "陈楚生 · B站官方空间",
+        "handle": "UID 1498266696",
+        "url": "https://space.bilibili.com/1498266696",
+        "sync_mode": "direct_link",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "ncm-ccs",
+        "platform": "网易云",
+        "role": "音乐",
+        "name": "陈楚生 · 网易云音乐",
+        "handle": "艺人ID 2124",
+        "url": "https://music.163.com/#/artist?id=2124",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "maoyan-ccs",
+        "platform": "猫眼",
+        "role": "票务",
+        "name": "猫眼演出 · 陈楚生",
+        "handle": "自动监测开票",
+        "url": "https://show.maoyan.com/qqw#/search?k=%E9%99%88%E6%A5%9A%E7%94%9F",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "damai-ccs",
+        "platform": "大麦",
+        "role": "票务",
+        "name": "大麦 · 陈楚生演出",
+        "handle": "官方购票",
+        "url": "https://search.damai.cn/search.htm?keyword=%E9%99%88%E6%A5%9A%E7%94%9F",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "xhs-ccs-self",
+        "platform": "小红书",
+        "role": "本人",
+        "name": "小红书 · 陈楚生",
+        "handle": "陈楚生",
+        "url": "https://www.xiaohongshu.com/search_result?keyword=%E9%99%88%E6%A5%9A%E7%94%9F",
+        "sync_mode": "local_browser",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "dy-ccs-self",
+        "platform": "抖音",
+        "role": "本人",
+        "name": "抖音 · 陈楚生",
+        "handle": "陈楚生",
+        "url": "https://www.douyin.com/search/%E9%99%88%E6%A5%9A%E7%94%9F",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "qqm-ccs",
+        "platform": "QQ音乐",
+        "role": "音乐",
+        "name": "QQ音乐 · 陈楚生",
+        "handle": "陈楚生",
+        "url": "https://y.qq.com/n/ryqq/search?w=%E9%99%88%E6%A5%9A%E7%94%9F",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "wangyuexin",
+    "name": "王栎鑫",
+    "group": "0713",
+    "group_label": "0713 再就业男团",
+    "is_group": false,
+    "sort_order": 5,
+    "enabled": true,
+    "aliases": ["王栎鑫", "糊糊", "岛"],
+    "maoyan_keyword": "王栎鑫",
+    "netease_artist_id": "5370",
+    "news_queries": [
+      "王栎鑫 开票 OR 演唱会 OR 路演 OR 音乐节",
+      "王栎鑫 周边 OR 预售 OR 活动 OR 综艺"
+    ],
+    "xhs_keywords": [
+      "王栎鑫 演唱会 开票 行程",
+      "王栎鑫 路演 周边 预售"
+    ],
+    "accounts": [
+      {
+        "id": "wb-wyx-self",
+        "platform": "微博",
+        "role": "本人",
+        "name": "王栎鑫",
+        "handle": "@王栎鑫",
+        "url": "https://weibo.com/u/1292500037",
+        "weibo_uid": "1292500037",
+        "sina_media_id": "1292500037",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-wyx-studio",
+        "platform": "微博",
+        "role": "工作室",
+        "name": "王栎鑫工作室",
+        "handle": "@王栎鑫工作室",
+        "url": "https://weibo.com/u/5934487143",
+        "weibo_uid": "5934487143",
+        "sina_media_id": "5934487143",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "ncm-wyx",
+        "platform": "网易云",
+        "role": "音乐",
+        "name": "王栎鑫 · 网易云音乐",
+        "handle": "艺人ID 5370",
+        "url": "https://music.163.com/#/artist?id=5370",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "maoyan-wyx",
+        "platform": "猫眼",
+        "role": "票务",
+        "name": "猫眼演出 · 王栎鑫",
+        "handle": "自动监测开票",
+        "url": "https://show.maoyan.com/qqw#/search?k=%E7%8E%8B%E6%A0%8E%E9%91%AB",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "damai-wyx",
+        "platform": "大麦",
+        "role": "票务",
+        "name": "大麦 · 王栎鑫演出",
+        "handle": "官方购票",
+        "url": "https://search.damai.cn/search.htm?keyword=%E7%8E%8B%E6%A0%8E%E9%91%AB",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "xhs-wyx-self",
+        "platform": "小红书",
+        "role": "本人",
+        "name": "小红书 · 王栎鑫",
+        "handle": "王栎鑫",
+        "url": "https://www.xiaohongshu.com/search_result?keyword=%E7%8E%8B%E6%A0%8E%E9%91%AB",
+        "sync_mode": "local_browser",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "dy-wyx-self",
+        "platform": "抖音",
+        "role": "本人",
+        "name": "抖音 · 王栎鑫",
+        "handle": "王栎鑫",
+        "url": "https://www.douyin.com/search/%E7%8E%8B%E6%A0%8E%E9%91%AB",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "bili-wyx-self",
+        "platform": "B站",
+        "role": "本人",
+        "name": "B站 · 王栎鑫",
+        "handle": "王栎鑫",
+        "url": "https://search.bilibili.com/upuser?keyword=%E7%8E%8B%E6%A0%8E%E9%91%AB",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "qqm-wyx",
+        "platform": "QQ音乐",
+        "role": "音乐",
+        "name": "QQ音乐 · 王栎鑫",
+        "handle": "王栎鑫",
+        "url": "https://y.qq.com/n/ryqq/search?w=%E7%8E%8B%E6%A0%8E%E9%91%AB",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "wangzhengliang",
+    "name": "王铮亮",
+    "group": "0713",
+    "group_label": "0713 再就业男团",
+    "is_group": false,
+    "sort_order": 6,
+    "enabled": true,
+    "aliases": ["王铮亮", "亮哥", "Time Echo", "时光回响"],
+    "maoyan_keyword": "王铮亮",
+    "netease_artist_id": "5518",
+    "news_queries": [
+      "王铮亮 开票 OR 演唱会 OR 音乐节 OR 路演",
+      "王铮亮 周边 OR 预售 OR 活动 OR 巡演"
+    ],
+    "xhs_keywords": [
+      "王铮亮 演唱会 开票 巡演",
+      "王铮亮 周边 预售 活动"
+    ],
+    "accounts": [
+      {
+        "id": "wb-wzl-self",
+        "platform": "微博",
+        "role": "本人",
+        "name": "王铮亮",
+        "handle": "@王铮亮",
+        "url": "https://weibo.com/u/1377828950",
+        "weibo_uid": "1377828950",
+        "sina_media_id": "1377828950",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-wzl-studio",
+        "platform": "微博",
+        "role": "工作室",
+        "name": "王铮亮工作室",
+        "handle": "@王铮亮工作室",
+        "url": "https://weibo.com/u/8010785141",
+        "weibo_uid": "8010785141",
+        "sina_media_id": "8010785141",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "ncm-wzl",
+        "platform": "网易云",
+        "role": "音乐",
+        "name": "王铮亮 · 网易云音乐",
+        "handle": "艺人ID 5518",
+        "url": "https://music.163.com/#/artist?id=5518",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "maoyan-wzl",
+        "platform": "猫眼",
+        "role": "票务",
+        "name": "猫眼演出 · 王铮亮",
+        "handle": "自动监测开票",
+        "url": "https://show.maoyan.com/qqw#/search?k=%E7%8E%8B%E9%93%AE%E4%BA%AE",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "damai-wzl",
+        "platform": "大麦",
+        "role": "票务",
+        "name": "大麦 · 王铮亮演出",
+        "handle": "官方购票",
+        "url": "https://search.damai.cn/search.htm?keyword=%E7%8E%8B%E9%93%AE%E4%BA%AE",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "xhs-wzl-self",
+        "platform": "小红书",
+        "role": "本人",
+        "name": "小红书 · 王铮亮",
+        "handle": "王铮亮",
+        "url": "https://www.xiaohongshu.com/search_result?keyword=%E7%8E%8B%E9%93%AE%E4%BA%AE",
+        "sync_mode": "local_browser",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "dy-wzl-self",
+        "platform": "抖音",
+        "role": "本人",
+        "name": "抖音 · 王铮亮",
+        "handle": "王铮亮",
+        "url": "https://www.douyin.com/search/%E7%8E%8B%E9%93%AE%E4%BA%AE",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "bili-wzl-self",
+        "platform": "B站",
+        "role": "本人",
+        "name": "B站 · 王铮亮",
+        "handle": "王铮亮",
+        "url": "https://search.bilibili.com/upuser?keyword=%E7%8E%8B%E9%93%AE%E4%BA%AE",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "qqm-wzl",
+        "platform": "QQ音乐",
+        "role": "音乐",
+        "name": "QQ音乐 · 王铮亮",
+        "handle": "王铮亮",
+        "url": "https://y.qq.com/n/ryqq/search?w=%E7%8E%8B%E9%93%AE%E4%BA%AE",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "sgqt",
+    "name": "十个勤天",
+    "group": "十个勤天",
+    "group_label": "十个勤天",
+    "is_group": true,
+    "sort_order": 0,
+    "enabled": true,
+    "aliases": ["十个勤天", "种地吧", "你好种地少年", "后陡门", "禾伙人", "十个勤天品宣部", "展开一天"],
+    "maoyan_keyword": "十个勤天",
+    "netease_artist_id": "57031080",
+    "news_queries": [
+      "十个勤天 开票 OR 演唱会 OR 音乐节 OR 路演",
+      "十个勤天 OR 种地吧 周边 OR 预售 OR 上新 OR 活动"
+    ],
+    "xhs_keywords": [
+      "十个勤天 开票 演唱会 巡演",
+      "十个勤天 周边 预售 上新 路演"
+    ],
+    "accounts": [
+      {
+        "id": "wb-sgqt-main",
+        "platform": "微博",
+        "role": "团体官号",
+        "name": "十个勤天",
+        "handle": "@十个勤天",
+        "url": "https://weibo.com/u/7827781925",
+        "weibo_uid": "7827781925",
+        "sina_media_id": "7827781925",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-sgqt-pr",
+        "platform": "微博",
+        "role": "周边/IP",
+        "name": "十个勤天品宣部",
+        "handle": "@十个勤天品宣部",
+        "url": "https://weibo.com/u/4014073302",
+        "weibo_uid": "4014073302",
+        "sina_media_id": "4014073302",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-sgqt-zdb",
+        "platform": "微博",
+        "role": "团体官号",
+        "name": "你好种地少年限定版",
+        "handle": "@你好种地少年限定版",
+        "url": "https://weibo.com/u/7781218487",
+        "weibo_uid": "7781218487",
+        "sina_media_id": "7781218487",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-sgqt-album",
+        "platform": "微博",
+        "role": "音乐",
+        "name": "展开一天专辑官博",
+        "handle": "@展开一天专辑官博",
+        "url": "https://weibo.com/u/7947510793",
+        "weibo_uid": "7947510793",
+        "sina_media_id": "7947510793",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "dy-sgqt-main",
+        "platform": "抖音",
+        "role": "团体官号",
+        "name": "十个勤天 · 抖音官号",
+        "handle": "十个勤天",
+        "url": "https://www.douyin.com/user/MS4wLjABAAAA0-SOkCI7u7vO9aQT4AzyZD7Ev6XY8jmj1Ie9U_Edm0aneXVE4j3UF59pqhFRNfqR/",
+        "sync_mode": "direct_link",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "dy-sgqt-zdb",
+        "platform": "抖音",
+        "role": "团体官号",
+        "name": "种地吧 · 抖音官号",
+        "handle": "种地吧",
+        "url": "https://www.douyin.com/user/MS4wLjABAAAAh3Mmr7spzbUvx7PNI0iD6AVSAvebNnL2jpuUu2A9Y48/",
+        "sync_mode": "direct_link",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "ncm-sgqt",
+        "platform": "网易云",
+        "role": "音乐",
+        "name": "十个勤天 · 网易云音乐",
+        "handle": "艺人ID 57031080",
+        "url": "https://music.163.com/#/artist?id=57031080",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "maoyan-sgqt",
+        "platform": "猫眼",
+        "role": "票务",
+        "name": "猫眼演出 · 十个勤天",
+        "handle": "自动监测开票",
+        "url": "https://show.maoyan.com/qqw#/search?k=%E5%8D%81%E4%B8%AA%E5%8B%A4%E5%A4%A9",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "damai-sgqt",
+        "platform": "大麦",
+        "role": "票务",
+        "name": "大麦 · 十个勤天演出",
+        "handle": "官方购票",
+        "url": "https://search.damai.cn/search.htm?keyword=%E5%8D%81%E4%B8%AA%E5%8B%A4%E5%A4%A9",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "shop-sgqt-taobao",
+        "platform": "商城",
+        "role": "商城",
+        "name": "十个勤天官方周边店",
+        "handle": "淘宝官方店检索",
+        "url": "https://s.taobao.com/search?q=%E5%8D%81%E4%B8%AA%E5%8B%A4%E5%A4%A9%E5%BA%97",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "xhs-sgqt",
+        "platform": "小红书",
+        "role": "团体官号",
+        "name": "小红书 · 十个勤天",
+        "handle": "十个勤天",
+        "url": "https://www.xiaohongshu.com/search_result?keyword=%E5%8D%81%E4%B8%AA%E5%8B%A4%E5%A4%A9",
+        "sync_mode": "local_browser",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "bili-sgqt",
+        "platform": "B站",
+        "role": "团体官号",
+        "name": "B站 · 十个勤天 / 种地吧",
+        "handle": "十个勤天",
+        "url": "https://search.bilibili.com/all?keyword=%E5%8D%81%E4%B8%AA%E5%8B%A4%E5%A4%A9",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "jiangdunhao",
+    "name": "蒋敦豪",
+    "group": "十个勤天",
+    "group_label": "十个勤天",
+    "is_group": false,
+    "sort_order": 1,
+    "enabled": true,
+    "aliases": ["蒋敦豪", "种地吧蒋敦豪", "大哥"],
+    "maoyan_keyword": "蒋敦豪",
+    "netease_artist_id": "1038352",
+    "news_queries": [
+      "蒋敦豪 开票 OR 演唱会 OR 音乐节 OR 路演",
+      "蒋敦豪 周边 OR 预售 OR 活动 OR 巡演"
+    ],
+    "xhs_keywords": ["蒋敦豪 开票 演唱会 巡演", "蒋敦豪 周边 预售 路演"],
+    "accounts": [
+      {
+        "id": "wb-jdh-self",
+        "platform": "微博",
+        "role": "本人",
+        "name": "种地吧蒋敦豪",
+        "handle": "@种地吧蒋敦豪",
+        "url": "https://weibo.com/u/2821291057",
+        "weibo_uid": "2821291057",
+        "sina_media_id": "2821291057",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "ncm-jdh",
+        "platform": "网易云",
+        "role": "音乐",
+        "name": "蒋敦豪 · 网易云音乐",
+        "handle": "艺人ID 1038352",
+        "url": "https://music.163.com/#/artist?id=1038352",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "maoyan-jdh",
+        "platform": "猫眼",
+        "role": "票务",
+        "name": "猫眼演出 · 蒋敦豪",
+        "handle": "自动监测开票",
+        "url": "https://show.maoyan.com/qqw#/search?k=%E8%92%8B%E6%95%A6%E8%B1%AA",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "damai-jdh",
+        "platform": "大麦",
+        "role": "票务",
+        "name": "大麦 · 蒋敦豪演出",
+        "handle": "官方购票",
+        "url": "https://search.damai.cn/search.htm?keyword=%E8%92%8B%E6%95%A6%E8%B1%AA",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "xhs-jdh",
+        "platform": "小红书",
+        "role": "本人",
+        "name": "小红书 · 蒋敦豪",
+        "handle": "蒋敦豪",
+        "url": "https://www.xiaohongshu.com/search_result?keyword=%E8%92%8B%E6%95%A6%E8%B1%AA",
+        "sync_mode": "local_browser",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "dy-jdh",
+        "platform": "抖音",
+        "role": "本人",
+        "name": "抖音 · 蒋敦豪",
+        "handle": "蒋敦豪",
+        "url": "https://www.douyin.com/search/%E8%92%8B%E6%95%A6%E8%B1%AA",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "bili-jdh",
+        "platform": "B站",
+        "role": "本人",
+        "name": "B站 · 蒋敦豪",
+        "handle": "蒋敦豪",
+        "url": "https://search.bilibili.com/upuser?keyword=%E8%92%8B%E6%95%A6%E8%B1%AA",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "luzhuo",
+    "name": "鹭卓",
+    "group": "十个勤天",
+    "group_label": "十个勤天",
+    "is_group": false,
+    "sort_order": 2,
+    "enabled": true,
+    "aliases": ["鹭卓", "种地吧鹭卓", "鹭卓winner", "ReadyToTheTop", "Ready To The Top"],
+    "maoyan_keyword": "鹭卓",
+    "netease_artist_id": "14588764",
+    "news_queries": [
+      "鹭卓 开票 OR 演唱会 OR 音乐节 OR 路演",
+      "鹭卓 周边 OR 预售 OR 活动 OR 巡演"
+    ],
+    "xhs_keywords": ["鹭卓 开票 演唱会 巡演", "鹭卓 周边 预售 路演"],
+    "accounts": [
+      {
+        "id": "wb-lz-self",
+        "platform": "微博",
+        "role": "本人",
+        "name": "种地吧鹭卓",
+        "handle": "@种地吧鹭卓",
+        "url": "https://weibo.com/u/6045142049",
+        "weibo_uid": "6045142049",
+        "sina_media_id": "6045142049",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-lz-fans",
+        "platform": "微博",
+        "role": "后援/行程",
+        "name": "鹭卓官方粉丝团",
+        "handle": "@鹭卓官方粉丝团",
+        "url": "https://weibo.com/u/7912264966",
+        "weibo_uid": "7912264966",
+        "sina_media_id": "7912264966",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "ncm-lz",
+        "platform": "网易云",
+        "role": "音乐",
+        "name": "鹭卓 · 网易云音乐",
+        "handle": "艺人ID 14588764",
+        "url": "https://music.163.com/#/artist?id=14588764",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "maoyan-lz",
+        "platform": "猫眼",
+        "role": "票务",
+        "name": "猫眼演出 · 鹭卓",
+        "handle": "自动监测开票",
+        "url": "https://show.maoyan.com/qqw#/search?k=%E9%B9%AD%E5%8D%93",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "damai-lz",
+        "platform": "大麦",
+        "role": "票务",
+        "name": "大麦 · 鹭卓演出",
+        "handle": "官方购票",
+        "url": "https://search.damai.cn/search.htm?keyword=%E9%B9%AD%E5%8D%93",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "xhs-lz",
+        "platform": "小红书",
+        "role": "本人",
+        "name": "小红书 · 鹭卓",
+        "handle": "鹭卓",
+        "url": "https://www.xiaohongshu.com/search_result?keyword=%E9%B9%AD%E5%8D%93",
+        "sync_mode": "local_browser",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "dy-lz",
+        "platform": "抖音",
+        "role": "本人",
+        "name": "抖音 · 鹭卓",
+        "handle": "鹭卓",
+        "url": "https://www.douyin.com/search/%E9%B9%AD%E5%8D%93",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "bili-lz",
+        "platform": "B站",
+        "role": "本人",
+        "name": "B站 · 鹭卓",
+        "handle": "鹭卓",
+        "url": "https://search.bilibili.com/upuser?keyword=%E9%B9%AD%E5%8D%93",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "ligengyun",
+    "name": "李耕耘",
+    "group": "十个勤天",
+    "group_label": "十个勤天",
+    "is_group": false,
+    "sort_order": 3,
+    "enabled": true,
+    "aliases": ["李耕耘", "种地吧李耕耘"],
+    "maoyan_keyword": "李耕耘",
+    "netease_artist_id": "61409330",
+    "news_queries": [
+      "李耕耘 开票 OR 演唱会 OR 路演 OR 活动",
+      "李耕耘 周边 OR 预售 OR 新歌 OR 开机"
+    ],
+    "xhs_keywords": ["李耕耘 行程 路演 活动", "李耕耘 周边 预售"],
+    "accounts": [
+      {
+        "id": "wb-lgy-self",
+        "platform": "微博",
+        "role": "本人",
+        "name": "种地吧李耕耘",
+        "handle": "@种地吧李耕耘",
+        "url": "https://weibo.com/u/7424483941",
+        "weibo_uid": "7424483941",
+        "sina_media_id": "7424483941",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "ncm-lgy",
+        "platform": "网易云",
+        "role": "音乐",
+        "name": "李耕耘 · 网易云音乐",
+        "handle": "艺人ID 61409330",
+        "url": "https://music.163.com/#/artist?id=61409330",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "maoyan-lgy",
+        "platform": "猫眼",
+        "role": "票务",
+        "name": "猫眼演出 · 李耕耘",
+        "handle": "自动监测开票",
+        "url": "https://show.maoyan.com/qqw#/search?k=%E6%9D%8E%E8%80%95%E8%80%98",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "damai-lgy",
+        "platform": "大麦",
+        "role": "票务",
+        "name": "大麦 · 李耕耘演出",
+        "handle": "官方购票",
+        "url": "https://search.damai.cn/search.htm?keyword=%E6%9D%8E%E8%80%95%E8%80%98",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "xhs-lgy",
+        "platform": "小红书",
+        "role": "本人",
+        "name": "小红书 · 李耕耘",
+        "handle": "李耕耘",
+        "url": "https://www.xiaohongshu.com/search_result?keyword=%E6%9D%8E%E8%80%95%E8%80%98",
+        "sync_mode": "local_browser",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "dy-lgy",
+        "platform": "抖音",
+        "role": "本人",
+        "name": "抖音 · 李耕耘",
+        "handle": "李耕耘",
+        "url": "https://www.douyin.com/search/%E6%9D%8E%E8%80%95%E8%80%98",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "bili-lgy",
+        "platform": "B站",
+        "role": "本人",
+        "name": "B站 · 李耕耘",
+        "handle": "李耕耘",
+        "url": "https://search.bilibili.com/upuser?keyword=%E6%9D%8E%E8%80%95%E8%80%98",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "lihao",
+    "name": "李昊",
+    "group": "十个勤天",
+    "group_label": "十个勤天",
+    "is_group": false,
+    "sort_order": 4,
+    "enabled": true,
+    "aliases": ["李昊", "种地吧李昊", "李昊工作室"],
+    "maoyan_keyword": "李昊",
+    "netease_artist_id": "11999036",
+    "news_queries": [
+      "李昊 种地吧 OR 十个勤天 演唱会 OR 开票 OR 路演",
+      "李昊 十个勤天 周边 OR 预售 OR 活动"
+    ],
+    "xhs_keywords": ["李昊 演唱会 开票 巡演", "李昊 周边 预售 路演"],
+    "accounts": [
+      {
+        "id": "wb-lihao-self",
+        "platform": "微博",
+        "role": "本人",
+        "name": "种地吧李昊",
+        "handle": "@种地吧李昊",
+        "url": "https://weibo.com/u/1774840083",
+        "weibo_uid": "1774840083",
+        "sina_media_id": "1774840083",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "dy-lihao-self",
+        "platform": "抖音",
+        "role": "本人",
+        "name": "李昊 · 抖音官方主页",
+        "handle": "种地吧李昊",
+        "url": "https://www.douyin.com/user/MS4wLjABAAAAr2yX6joDlLB5Yt8xwXvSFr16sXKa3sktj5nrEsQCtePuM3kRhV235_CCfM_C9mM9",
+        "sync_mode": "direct_link",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "ncm-lihao",
+        "platform": "网易云",
+        "role": "音乐",
+        "name": "李昊 · 网易云音乐",
+        "handle": "艺人ID 11999036",
+        "url": "https://music.163.com/#/artist?id=11999036",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "maoyan-lihao",
+        "platform": "猫眼",
+        "role": "票务",
+        "name": "猫眼演出 · 李昊",
+        "handle": "自动监测开票",
+        "url": "https://show.maoyan.com/qqw#/search?k=%E6%9D%8E%E6%98%8A",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "damai-lihao",
+        "platform": "大麦",
+        "role": "票务",
+        "name": "大麦 · 李昊演出",
+        "handle": "官方购票",
+        "url": "https://search.damai.cn/search.htm?keyword=%E6%9D%8E%E6%98%8A",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "xhs-lihao",
+        "platform": "小红书",
+        "role": "本人",
+        "name": "小红书 · 李昊",
+        "handle": "李昊",
+        "url": "https://www.xiaohongshu.com/search_result?keyword=%E7%A7%8D%E5%9C%B0%E5%90%A7%E6%9D%8E%E6%98%8A",
+        "sync_mode": "local_browser",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "bili-lihao",
+        "platform": "B站",
+        "role": "本人",
+        "name": "B站 · 李昊",
+        "handle": "种地吧李昊",
+        "url": "https://search.bilibili.com/upuser?keyword=%E7%A7%8D%E5%9C%B0%E5%90%A7%E6%9D%8E%E6%98%8A",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "zhaoyibo",
+    "name": "赵一博",
+    "group": "十个勤天",
+    "group_label": "十个勤天",
+    "is_group": false,
+    "sort_order": 5,
+    "enabled": true,
+    "aliases": ["赵一博", "种地吧赵一博"],
+    "maoyan_keyword": "赵一博",
+    "netease_artist_id": "62232940",
+    "news_queries": [
+      "赵一博 开票 OR 演出 OR 路演 OR 活动",
+      "赵一博 周边 OR 预售 OR 见面会 OR 晚会"
+    ],
+    "xhs_keywords": ["赵一博 行程 路演 活动", "赵一博 周边 预售"],
+    "accounts": [
+      {
+        "id": "wb-zyb-self",
+        "platform": "微博",
+        "role": "本人",
+        "name": "种地吧赵一博",
+        "handle": "@种地吧赵一博",
+        "url": "https://weibo.com/u/5161470488",
+        "weibo_uid": "5161470488",
+        "sina_media_id": "5161470488",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "ncm-zyb",
+        "platform": "网易云",
+        "role": "音乐",
+        "name": "赵一博 · 网易云音乐",
+        "handle": "艺人ID 62232940",
+        "url": "https://music.163.com/#/artist?id=62232940",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "maoyan-zyb",
+        "platform": "猫眼",
+        "role": "票务",
+        "name": "猫眼演出 · 赵一博",
+        "handle": "自动监测开票",
+        "url": "https://show.maoyan.com/qqw#/search?k=%E8%B5%B5%E4%B8%80%E5%8D%9A",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "damai-zyb",
+        "platform": "大麦",
+        "role": "票务",
+        "name": "大麦 · 赵一博演出",
+        "handle": "官方购票",
+        "url": "https://search.damai.cn/search.htm?keyword=%E8%B5%B5%E4%B8%80%E5%8D%9A",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "xhs-zyb",
+        "platform": "小红书",
+        "role": "本人",
+        "name": "小红书 · 赵一博",
+        "handle": "赵一博",
+        "url": "https://www.xiaohongshu.com/search_result?keyword=%E8%B5%B5%E4%B8%80%E5%8D%9A",
+        "sync_mode": "local_browser",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "dy-zyb",
+        "platform": "抖音",
+        "role": "本人",
+        "name": "抖音 · 赵一博",
+        "handle": "赵一博",
+        "url": "https://www.douyin.com/search/%E8%B5%B5%E4%B8%80%E5%8D%9A",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "bili-zyb",
+        "platform": "B站",
+        "role": "本人",
+        "name": "B站 · 赵一博",
+        "handle": "赵一博",
+        "url": "https://search.bilibili.com/upuser?keyword=%E8%B5%B5%E4%B8%80%E5%8D%9A",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "zhuoyuan",
+    "name": "卓沅",
+    "group": "十个勤天",
+    "group_label": "十个勤天",
+    "is_group": false,
+    "sort_order": 6,
+    "enabled": true,
+    "aliases": ["卓沅", "种地吧卓沅", "张钥沅", "K.E.Y"],
+    "maoyan_keyword": "卓沅",
+    "netease_artist_id": "14930036",
+    "news_queries": [
+      "卓沅 开票 OR 演唱会 OR 巡演 OR 音乐节",
+      "卓沅 周边 OR 预售 OR 路演 OR 活动"
+    ],
+    "xhs_keywords": ["卓沅 演唱会 开票 巡演", "卓沅 周边 预售 路演"],
+    "accounts": [
+      {
+        "id": "wb-zhuoyuan-self",
+        "platform": "微博",
+        "role": "本人",
+        "name": "种地吧卓沅",
+        "handle": "@种地吧卓沅",
+        "url": "https://weibo.com/u/5977681646",
+        "weibo_uid": "5977681646",
+        "sina_media_id": "5977681646",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "ncm-zhuoyuan",
+        "platform": "网易云",
+        "role": "音乐",
+        "name": "卓沅 · 网易云音乐",
+        "handle": "艺人ID 14930036",
+        "url": "https://music.163.com/#/artist?id=14930036",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "maoyan-zhuoyuan",
+        "platform": "猫眼",
+        "role": "票务",
+        "name": "猫眼演出 · 卓沅",
+        "handle": "自动监测开票",
+        "url": "https://show.maoyan.com/qqw#/search?k=%E5%8D%93%E6%B2%85",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "damai-zhuoyuan",
+        "platform": "大麦",
+        "role": "票务",
+        "name": "大麦 · 卓沅演出",
+        "handle": "官方购票",
+        "url": "https://search.damai.cn/search.htm?keyword=%E5%8D%93%E6%B2%85",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "xhs-zhuoyuan",
+        "platform": "小红书",
+        "role": "本人",
+        "name": "小红书 · 卓沅",
+        "handle": "卓沅",
+        "url": "https://www.xiaohongshu.com/search_result?keyword=%E5%8D%93%E6%B2%85",
+        "sync_mode": "local_browser",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "dy-zhuoyuan",
+        "platform": "抖音",
+        "role": "本人",
+        "name": "抖音 · 卓沅",
+        "handle": "卓沅",
+        "url": "https://www.douyin.com/search/%E5%8D%93%E6%B2%85",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "bili-zhuoyuan",
+        "platform": "B站",
+        "role": "本人",
+        "name": "B站 · 卓沅",
+        "handle": "卓沅",
+        "url": "https://search.bilibili.com/upuser?keyword=%E5%8D%93%E6%B2%85",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "zhaoxiaotong",
+    "name": "赵小童",
+    "group": "十个勤天",
+    "group_label": "十个勤天",
+    "is_group": false,
+    "sort_order": 7,
+    "enabled": true,
+    "aliases": ["赵小童", "种地吧赵小童", "乘盒提桶"],
+    "maoyan_keyword": "赵小童",
+    "netease_artist_id": "58810912",
+    "news_queries": [
+      "赵小童 开票 OR 演出 OR 音乐节 OR 路演",
+      "赵小童 周边 OR 预售 OR 生日会 OR 活动"
+    ],
+    "xhs_keywords": ["赵小童 行程 演出 路演", "赵小童 周边 预售"],
+    "accounts": [
+      {
+        "id": "wb-zxt-self",
+        "platform": "微博",
+        "role": "本人",
+        "name": "种地吧赵小童",
+        "handle": "@种地吧赵小童",
+        "url": "https://weibo.com/u/3146361542",
+        "weibo_uid": "3146361542",
+        "sina_media_id": "3146361542",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "ncm-zxt",
+        "platform": "网易云",
+        "role": "音乐",
+        "name": "赵小童 · 网易云音乐",
+        "handle": "艺人ID 58810912",
+        "url": "https://music.163.com/#/artist?id=58810912",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "maoyan-zxt",
+        "platform": "猫眼",
+        "role": "票务",
+        "name": "猫眼演出 · 赵小童",
+        "handle": "自动监测开票",
+        "url": "https://show.maoyan.com/qqw#/search?k=%E8%B5%B5%E5%B0%8F%E7%AB%A5",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "damai-zxt",
+        "platform": "大麦",
+        "role": "票务",
+        "name": "大麦 · 赵小童演出",
+        "handle": "官方购票",
+        "url": "https://search.damai.cn/search.htm?keyword=%E8%B5%B5%E5%B0%8F%E7%AB%A5",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "xhs-zxt",
+        "platform": "小红书",
+        "role": "本人",
+        "name": "小红书 · 赵小童",
+        "handle": "赵小童",
+        "url": "https://www.xiaohongshu.com/search_result?keyword=%E8%B5%B5%E5%B0%8F%E7%AB%A5",
+        "sync_mode": "local_browser",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "dy-zxt",
+        "platform": "抖音",
+        "role": "本人",
+        "name": "抖音 · 赵小童",
+        "handle": "赵小童",
+        "url": "https://www.douyin.com/search/%E8%B5%B5%E5%B0%8F%E7%AB%A5",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "bili-zxt",
+        "platform": "B站",
+        "role": "本人",
+        "name": "B站 · 赵小童",
+        "handle": "赵小童",
+        "url": "https://search.bilibili.com/upuser?keyword=%E8%B5%B5%E5%B0%8F%E7%AB%A5",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "hehaonan",
+    "name": "何浩楠",
+    "group": "十个勤天",
+    "group_label": "十个勤天",
+    "is_group": false,
+    "sort_order": 8,
+    "enabled": true,
+    "aliases": ["何浩楠", "种地吧何浩楠", "HE"],
+    "maoyan_keyword": "何浩楠",
+    "netease_artist_id": "58441001",
+    "news_queries": [
+      "何浩楠 开票 OR 演唱会 OR 音乐节 OR 路演",
+      "何浩楠 周边 OR 预售 OR 活动 OR 巡演"
+    ],
+    "xhs_keywords": ["何浩楠 演唱会 开票 巡演", "何浩楠 周边 预售 路演"],
+    "accounts": [
+      {
+        "id": "wb-hhn-self",
+        "platform": "微博",
+        "role": "本人",
+        "name": "种地吧何浩楠",
+        "handle": "@种地吧何浩楠",
+        "url": "https://weibo.com/u/6110141995",
+        "weibo_uid": "6110141995",
+        "sina_media_id": "6110141995",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "ncm-hhn",
+        "platform": "网易云",
+        "role": "音乐",
+        "name": "何浩楠 · 网易云音乐",
+        "handle": "艺人ID 58441001",
+        "url": "https://music.163.com/#/artist?id=58441001",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "maoyan-hhn",
+        "platform": "猫眼",
+        "role": "票务",
+        "name": "猫眼演出 · 何浩楠",
+        "handle": "自动监测开票",
+        "url": "https://show.maoyan.com/qqw#/search?k=%E4%BD%95%E6%B5%A9%E6%A5%A0",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "damai-hhn",
+        "platform": "大麦",
+        "role": "票务",
+        "name": "大麦 · 何浩楠演出",
+        "handle": "官方购票",
+        "url": "https://search.damai.cn/search.htm?keyword=%E4%BD%95%E6%B5%A9%E6%A5%A0",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "xhs-hhn",
+        "platform": "小红书",
+        "role": "本人",
+        "name": "小红书 · 何浩楠",
+        "handle": "何浩楠",
+        "url": "https://www.xiaohongshu.com/search_result?keyword=%E4%BD%95%E6%B5%A9%E6%A5%A0",
+        "sync_mode": "local_browser",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "dy-hhn",
+        "platform": "抖音",
+        "role": "本人",
+        "name": "抖音 · 何浩楠",
+        "handle": "何浩楠",
+        "url": "https://www.douyin.com/search/%E4%BD%95%E6%B5%A9%E6%A5%A0",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "bili-hhn",
+        "platform": "B站",
+        "role": "本人",
+        "name": "B站 · 何浩楠",
+        "handle": "何浩楠",
+        "url": "https://search.bilibili.com/upuser?keyword=%E4%BD%95%E6%B5%A9%E6%A5%A0",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "chenshaoxi",
+    "name": "陈少熙",
+    "group": "十个勤天",
+    "group_label": "十个勤天",
+    "is_group": false,
+    "sort_order": 9,
+    "enabled": true,
+    "aliases": ["陈少熙", "种地吧陈少熙"],
+    "maoyan_keyword": "陈少熙",
+    "netease_artist_id": "58884305",
+    "news_queries": [
+      "陈少熙 开票 OR 演唱会 OR 路演 OR 活动",
+      "陈少熙 周边 OR 预售 OR 电影 OR 晚会"
+    ],
+    "xhs_keywords": ["陈少熙 路演 活动 行程", "陈少熙 周边 预售"],
+    "accounts": [
+      {
+        "id": "wb-csx-self",
+        "platform": "微博",
+        "role": "本人",
+        "name": "种地吧陈少熙",
+        "handle": "@种地吧陈少熙",
+        "url": "https://weibo.com/u/7747250546",
+        "weibo_uid": "7747250546",
+        "sina_media_id": "7747250546",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "ncm-csx",
+        "platform": "网易云",
+        "role": "音乐",
+        "name": "陈少熙 · 网易云音乐",
+        "handle": "艺人ID 58884305",
+        "url": "https://music.163.com/#/artist?id=58884305",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "maoyan-csx",
+        "platform": "猫眼",
+        "role": "票务",
+        "name": "猫眼演出 · 陈少熙",
+        "handle": "自动监测开票",
+        "url": "https://show.maoyan.com/qqw#/search?k=%E9%99%88%E5%B0%91%E7%86%99",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "damai-csx",
+        "platform": "大麦",
+        "role": "票务",
+        "name": "大麦 · 陈少熙演出",
+        "handle": "官方购票",
+        "url": "https://search.damai.cn/search.htm?keyword=%E9%99%88%E5%B0%91%E7%86%99",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "xhs-csx",
+        "platform": "小红书",
+        "role": "本人",
+        "name": "小红书 · 陈少熙",
+        "handle": "陈少熙",
+        "url": "https://www.xiaohongshu.com/search_result?keyword=%E9%99%88%E5%B0%91%E7%86%99",
+        "sync_mode": "local_browser",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "dy-csx",
+        "platform": "抖音",
+        "role": "本人",
+        "name": "抖音 · 陈少熙",
+        "handle": "陈少熙",
+        "url": "https://www.douyin.com/search/%E9%99%88%E5%B0%91%E7%86%99",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "bili-csx",
+        "platform": "B站",
+        "role": "本人",
+        "name": "B站 · 陈少熙",
+        "handle": "陈少熙",
+        "url": "https://search.bilibili.com/upuser?keyword=%E9%99%88%E5%B0%91%E7%86%99",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "wangyiheng",
+    "name": "王一珩",
+    "group": "十个勤天",
+    "group_label": "十个勤天",
+    "is_group": false,
+    "sort_order": 10,
+    "enabled": true,
+    "aliases": ["王一珩", "种地吧王一珩", "OneSD", "王一珩OneSD"],
+    "maoyan_keyword": "王一珩",
+    "netease_artist_id": "33582671",
+    "news_queries": [
+      "王一珩 开票 OR 演唱会 OR 音乐节 OR 路演",
+      "王一珩 周边 OR 预售 OR 活动 OR 巡演"
+    ],
+    "xhs_keywords": ["王一珩 演唱会 开票 巡演", "王一珩 周边 预售 路演"],
+    "accounts": [
+      {
+        "id": "wb-wyh-self",
+        "platform": "微博",
+        "role": "本人",
+        "name": "种地吧王一珩",
+        "handle": "@种地吧王一珩",
+        "url": "https://weibo.com/u/5955330603",
+        "weibo_uid": "5955330603",
+        "sina_media_id": "5955330603",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "ncm-wyh",
+        "platform": "网易云",
+        "role": "音乐",
+        "name": "王一珩OneSD · 网易云音乐",
+        "handle": "艺人ID 33582671",
+        "url": "https://music.163.com/#/artist?id=33582671",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "maoyan-wyh",
+        "platform": "猫眼",
+        "role": "票务",
+        "name": "猫眼演出 · 王一珩",
+        "handle": "自动监测开票",
+        "url": "https://show.maoyan.com/qqw#/search?k=%E7%8E%8B%E4%B8%80%E7%8F%A9",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "damai-wyh",
+        "platform": "大麦",
+        "role": "票务",
+        "name": "大麦 · 王一珩演出",
+        "handle": "官方购票",
+        "url": "https://search.damai.cn/search.htm?keyword=%E7%8E%8B%E4%B8%80%E7%8F%A9",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "xhs-wyh",
+        "platform": "小红书",
+        "role": "本人",
+        "name": "小红书 · 王一珩",
+        "handle": "王一珩",
+        "url": "https://www.xiaohongshu.com/search_result?keyword=%E7%8E%8B%E4%B8%80%E7%8F%A9",
+        "sync_mode": "local_browser",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "dy-wyh",
+        "platform": "抖音",
+        "role": "本人",
+        "name": "抖音 · 王一珩",
+        "handle": "王一珩",
+        "url": "https://www.douyin.com/search/%E7%8E%8B%E4%B8%80%E7%8F%A9",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "bili-wyh",
+        "platform": "B站",
+        "role": "本人",
+        "name": "B站 · 王一珩",
+        "handle": "王一珩",
+        "url": "https://search.bilibili.com/upuser?keyword=%E7%8E%8B%E4%B8%80%E7%8F%A9",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      }
+    ]
+  }
+]
