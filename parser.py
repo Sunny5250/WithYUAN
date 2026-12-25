@@ -1,46 +1,218 @@
-"""Extract structured schedule events & rich categories from social posts."""
+"""Extract structured schedule events, multi-artist attribution, noise filtering, and priority scores."""
 
 from __future__ import annotations
 
 import re
 from datetime import datetime
+
+import artists as artists_mod
 from db import make_uid
 
 CITIES = [
     "北京", "上海", "广州", "深圳", "佛山", "杭州", "南京", "合肥", "成都", "重庆",
     "武汉", "长沙", "西安", "苏州", "天津", "郑州", "青岛", "厦门", "福州", "南昌",
     "昆明", "贵阳", "大连", "沈阳", "哈尔滨", "宁波", "无锡", "济南", "太原", "海口",
-    "三亚", "澳门", "香港", "台北", "新加坡", "吉隆坡", "曼谷", "东京", "首尔",
+    "三亚", "汕头", "洛阳", "邯郸", "大庆", "珠海", "东莞", "常州", "泉州", "南宁",
+    "石家庄", "长春", "呼和浩特", "乌鲁木齐", "兰州", "银川", "丽江", "腾冲", "安吉",
+    "澳门", "香港", "台北", "新加坡", "吉隆坡", "曼谷", "东京", "首尔",
 ]
 
 VENUE_RE = re.compile(
-    r"([\u4e00-\u9fa5A-Za-z0-9]{2,18}(?:体育场|体育馆|体育中心|大剧院|演艺中心|音乐厅|会展中心|奥体中心|大舞台|Livehouse|LIVEHOUSE))"
+    r"([\u4e00-\u9fa5A-Za-z0-9]{2,18}(?:体育场|体育馆|体育中心|大剧院|演艺中心|音乐厅|会展中心|奥体中心|大舞台|Livehouse|LIVEHOUSE|艺术中心|博览中心))"
 )
 
-PRICE_RE = re.compile(r"(\d{3,4}(?:[/、,\s]+\d{3,4}){2,6})\s*元?")
+PRICE_RE = re.compile(r"(\d{2,4}(?:[/、,\-\s~～]+\d{2,4}){1,6})\s*元?")
+
+MERCH_TERMS = (
+    "周边", "呆呆鸟", "BIRDSFRIENDS", "十个勤天店", "十个勤天品宣部", "品宣部",
+    "盲盒", "小卡", "吧唧", "痛包", "手幅", "玩偶", "抱枕", "文创", "周边礼盒",
+    "限定礼盒", "台历", "挂件", "应援棒", "荧光棒", "官方商城", "后陡门好物",
+)
+
+PRESALE_TERMS = ("预售", "开售", "上新", "发售", "开抢", "限量", "限时", "补货", "抽签")
+
+TICKET_TERMS = ("开票", "二开", "抢票", "售票", "大麦", "猫眼", "纷玩岛", "票星球", "秀动")
+
+LUHU_NOISE_TERMS = (
+    "路虎", "揽胜", "卫士", "极光", "发现运动", "发现神行", "越野车", "越野",
+    "suv", "捷豹", "车型", "试驾", "4s店", "落地价", "购置税", "油耗",
+    "变速箱", "发动机", "经销商", "汽车之家", "懂车帝", "插混", "新能源车",
+)
+
+SUXING_NOISE_TERMS = (
+    "昏迷", "植物人", "抢救", "icu", "冰川", "火山", "地震", "经济苏醒",
+    "市场苏醒", "楼市", "春眠", "万物苏醒", "沉睡", "唤醒",
+)
+
+LIHAO_NOISE_TERMS = (
+    "国足", "门将", "守门员", "中超", "中甲", "足协", "扑救", "点球",
+    "主教练", "联赛", "球门", "足球队", "u23", "u21", "u20",
+)
+
+ENT_SIGNALS = (
+    "演唱会", "巡演", "音乐节", "歌手", "专辑", "单曲", "新歌", "综艺", "录制",
+    "路演", "见面会", "开票", "周边", "种地吧", "十个勤天", "0713", "再就业男团",
+    "厚米团", "快乐再出发", "快乐老友记", "舞台", "直播", "工作室", "跨年", "晚会",
+    "陆虎ing", "苏醒allensu", "后援会", "超话", "粉丝", "打歌", "mv",
+)
+
+AMBIGUOUS_ALIASES = {"岛", "棱", "HE", "大哥", "亮哥", "糊糊", "远行", "白日梦"}
+
+_ARTISTS_CACHE: list[dict] | None = None
+
+
+def _get_artists(artists: list[dict] | None = None) -> list[dict]:
+    global _ARTISTS_CACHE
+    if artists is not None:
+        return artists
+    if _ARTISTS_CACHE is None:
+        _ARTISTS_CACHE = artists_mod.load_artists()
+    return _ARTISTS_CACHE
+
+
+def is_noise_for_artist(text: str, artist_id: str) -> bool:
+    """Return True if text is clearly unrelated homonym noise for the given artist."""
+    if not text:
+        return True
+    low = text.lower()
+    has_ent = any(sig in low for sig in ENT_SIGNALS)
+
+    if artist_id == "luhu":
+        if any(t in low for t in LUHU_NOISE_TERMS):
+            return True
+    elif artist_id == "suxing":
+        if any(t in low for t in SUXING_NOISE_TERMS) and not has_ent:
+            return True
+    elif artist_id == "lihao":
+        if any(t in low for t in LIHAO_NOISE_TERMS) and not has_ent:
+            return True
+    return False
+
+
+def match_artists(
+    text: str,
+    default_artist_id: str = "",
+    artists: list[dict] | None = None,
+) -> tuple[str, str, str, list[str]]:
+    """Identify all matching artists and infer group attribution.
+
+    Returns (group_name, primary_artist_id, primary_artist_name, matched_ids).
+    """
+    roster = _get_artists(artists)
+    by_id = {a["id"]: a for a in roster}
+    low = (text or "").lower()
+
+    matched_members: list[str] = []
+    matched_groups: list[str] = []
+
+    for ent in roster:
+        aid = ent["id"]
+        if is_noise_for_artist(text, aid):
+            continue
+        names = [ent["name"]] + list(ent.get("aliases") or [])
+        hit = False
+        for alias in names:
+            if not alias or alias in AMBIGUOUS_ALIASES:
+                continue
+            if len(alias) < 2:
+                continue
+            if alias.lower() in low:
+                hit = True
+                break
+        if hit:
+            if ent.get("is_group"):
+                matched_groups.append(aid)
+            else:
+                matched_members.append(aid)
+
+    # Combine matched members first, then group entities if no members or explicitly matched
+    matched_ids: list[str] = []
+    for x in matched_members + matched_groups:
+        if x not in matched_ids:
+            matched_ids.append(x)
+
+    if default_artist_id and default_artist_id in by_id:
+        if not matched_ids:
+            matched_ids = [default_artist_id]
+        elif default_artist_id not in matched_ids:
+            # Keep default artist attribution when fetched from that artist's own official account
+            matched_ids.insert(0, default_artist_id)
+
+    if not matched_ids:
+        return "0713", "zhangyuan", "张远", ["zhangyuan"]
+
+    groups_seen = {by_id[aid]["group"] for aid in matched_ids if aid in by_id}
+    if len(groups_seen) > 1:
+        group_name = "跨团"
+    elif len(groups_seen) == 1:
+        group_name = next(iter(groups_seen))
+    else:
+        group_name = "0713"
+
+    # Choose primary display entity: prefer default_artist_id if present, else group if >=3 members from same group, else first match
+    if default_artist_id and default_artist_id in matched_ids and not (len(matched_members) >= 3 and by_id[default_artist_id].get("is_group")):
+        primary_id = default_artist_id
+    elif matched_groups and (not matched_members or len(matched_members) >= 3):
+        primary_id = matched_groups[0]
+    else:
+        primary_id = matched_ids[0]
+
+    primary_name = by_id[primary_id]["name"] if primary_id in by_id else primary_id
+    if len(matched_members) >= 3 and group_name == "0713" and primary_id == "0713":
+        primary_name = "0713 / 厚米团"
+    elif len(matched_members) >= 3 and group_name == "十个勤天" and primary_id == "sgqt":
+        primary_name = "十个勤天"
+
+    return group_name, primary_id, primary_name, matched_ids
 
 
 def classify_category(text: str) -> str:
-    if any(k in text for k in ("开票", "预售", "开售", "抢票", "售票", "二开")):
+    t = text or ""
+    has_merch = any(k in t for k in MERCH_TERMS)
+    has_presale = any(k in t for k in PRESALE_TERMS)
+    has_ticket = any(k in t for k in TICKET_TERMS)
+
+    if has_merch and (has_presale or any(k in t for k in ("周边", "呆呆鸟", "盲盒", "小卡", "玩偶", "文创", "十个勤天店", "官方商城", "周边礼盒"))):
+        return "周边预售"
+    if has_ticket and any(k in t for k in ("开票", "二开", "抢票", "售票", "预售", "开售")):
         return "开票"
-    if any(k in text for k in ("演唱会", "巡演", "音乐节", "演艺", "歌友会", "巡回", "专场", "体育场", "体育馆")):
+    if any(k in t for k in ("路演", "见面会", "签售", "映后见面", "主创见面", "首映礼", "粉丝见面")):
+        return "路演"
+    if any(k in t for k in ("演唱会", "巡演", "音乐节", "演艺", "歌友会", "巡回", "专场", "体育场", "体育馆", "音乐嘉年华", "跨年晚会", "跨年演唱会", "Livehouse", "LIVEHOUSE")):
         return "演出"
-    if any(k in text for k in ("路透", "上下班", "机场", "接机", "送机", "彩排", "偶遇", "上班图", "下班图")):
-        return "路透"
-    if any(k in text for k in ("呆呆鸟", "周边", "无料", "应援", "小卡", "吧唧", "痛包", "手幅", "大屏", "盲盒", "玩偶", "抱枕")):
-        return "周边"
-    if any(k in text for k in ("代言", "礼盒", "快闪", "品牌", "商务", "夸迪", "利郎", "联名", "大使", "挚友")):
-        return "商务"
-    if any(k in text for k in ("直播", "扫楼", "空降", "连麦", "电台")):
+    if any(k in t for k in ("快闪", "线下活动", "生日会", "盛典", "红毯", "发布会", "站台", "打卡活动", "助农", "公益活动", "开业", "音乐会")):
+        return "活动"
+    if any(k in t for k in ("直播", "扫楼", "空降", "连麦", "电台")):
         return "直播"
-    if any(k in text for k in ("新单曲", "新歌", "专辑", "OST", "主题曲", "守护曲", "片尾曲", "插曲", "音源", "打歌")):
-        if not any(k in text for k in ("番外篇", "正片", "播出")):
+    if any(k in t for k in ("路透", "上下班", "机场", "接机", "送机", "彩排", "偶遇", "上班图", "下班图", "开机")):
+        return "路透"
+    if any(k in t for k in ("代言", "快闪店", "品牌大使", "品牌挚友", "商务", "夸迪", "利郎", "联名", "品牌活动")):
+        return "商务"
+    if any(k in t for k in ("新单曲", "新歌", "专辑", "EP", "OST", "主题曲", "守护曲", "片尾曲", "插曲", "音源", "打歌", "MV上线")):
+        if not any(k in t for k in ("番外篇", "正片", "播出")):
             return "音乐"
-    if any(k in text for k in ("综艺", "录制", "播出", "CCTV", "央视", "卫视", "晚会", "春晚", "跨年晚会", "声生不息", "此生要去的100个地方", "味你而来", "歌手")):
+    if any(k in t for k in ("综艺", "录制", "播出", "CCTV", "央视", "卫视", "晚会", "春晚", "声生不息", "此生要去的100个地方", "快乐再出发", "快乐老友记", "种地吧", "你好种地少年", "天赐的声音", "歌手")):
         return "综艺"
-    if any(k in text for k in ("直拍", "出发图", "精修", "写真", "杂志", "造型", "妆发", "摄影", "Vlog", "花絮", "Focus", "PGM")):
+    if has_merch:
+        return "周边预售"
+    if any(k in t for k in ("直拍", "出发图", "精修", "写真", "杂志", "造型", "妆发", "摄影", "Vlog", "花絮", "Focus", "PGM")):
         return "物料"
     return "物料"
+
+
+def compute_priority(category: str, text: str, sale_status: str = "") -> int:
+    t = text or ""
+    if category in ("开票", "周边预售"):
+        return 2
+    if sale_status in ("即将开票", "再次开票", "预售中", "售票中", "抢票中"):
+        return 2
+    if any(k in t for k in ("即将开票", "正式开票", "再次开票", "二开", "抢票", "预售开启", "开启预售", "限时发售", "限量上新", "限时抢购")):
+        return 2
+    if category in ("路演", "演出", "活动"):
+        return 1
+    if any(k in t for k in ("路演", "见面会", "签售", "快闪", "扫楼", "音乐节", "巡演定档", "审批通过", "官宣")):
+        return 1
+    return 0
 
 
 def detect_media_type(text: str, explicit_type: str = "") -> str:
@@ -48,8 +220,10 @@ def detect_media_type(text: str, explicit_type: str = "") -> str:
         return explicit_type
     if any(k in text for k in ("直拍", "视频", "Vlog", "Focus", "PGM", "播出", "直播", "番外", "预告", "MV")):
         return "视频"
-    if any(k in text for k in ("新单曲", "新歌", "音源", "OST", "守护曲", "专辑")):
+    if any(k in text for k in ("新单曲", "新歌", "音源", "OST", "守护曲", "专辑", "EP")):
         return "音源"
+    if any(k in text for k in ("演唱会", "巡演", "音乐节", "路演")):
+        return "演出"
     return "图文"
 
 
@@ -89,7 +263,7 @@ def extract_city(text: str) -> str:
     for c in CITIES:
         if c in text:
             return c
-    if any(k in text for k in ("CCTV", "央视", "卫视", "爱奇艺", "bilibili", "B站", "优酷", "TME", "全网", "直播")):
+    if any(k in text for k in ("CCTV", "央视", "卫视", "爱奇艺", "芒果TV", "bilibili", "B站", "优酷", "TME", "网易云", "QQ音乐", "全网", "直播", "淘宝", "官方商城")):
         return "线上"
     return ""
 
@@ -98,38 +272,60 @@ def extract_venue(text: str) -> str:
     m = VENUE_RE.search(text)
     if m:
         return m.group(1)
-    platforms = [p for p in ("大麦", "猫眼", "CCTV-3", "央视三套", "江苏卫视", "湖南卫视", "爱奇艺", "bilibili", "QQ音乐", "TME") if p in text]
+    platforms = [
+        p
+        for p in (
+            "大麦", "猫眼", "纷玩岛", "秀动", "淘宝", "官方商城",
+            "CCTV-3", "央视三套", "江苏卫视", "湖南卫视", "浙江卫视", "芒果TV",
+            "爱奇艺", "bilibili", "QQ音乐", "网易云音乐", "TME",
+        )
+        if p in text
+    ]
     if platforms:
         return " / ".join(platforms[:3])
     return ""
 
 
-def clean_title(raw_title: str, content: str, category: str, city: str) -> str:
+def clean_title(raw_title: str, content: str, category: str, city: str, artist_name: str = "") -> str:
     title = (raw_title or "").strip()
-    if title and 4 <= len(title) <= 44:
-        return re.sub(r"\s*[-|_]\s*(新浪|搜狐|网易|百度|本地宝|腾讯|小红书).*$", "", title).strip()
+    title = re.sub(r"\s*[-|_—]\s*(新浪|搜狐|网易|百度|本地宝|腾讯|小红书|澎湃|头条|新华网|凤凰网).*$", "", title).strip()
+    if title and 4 <= len(title) <= 52:
+        return title
 
-    cleaned = re.sub(r"#[^#]{1,20}#", " ", content)
+    cleaned = re.sub(r"#[^#]{1,22}#", " ", content)
     cleaned = re.sub(r"https?://\S+", "", cleaned)
     cleaned = re.sub(r"@[\w\u4e00-\u9fa5\-]+", "", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     first_sentence = re.split(r"[。！!\n]", cleaned)[0].strip()
-    if 6 <= len(first_sentence) <= 40:
+    if 6 <= len(first_sentence) <= 44:
         return first_sentence
+    prefix = f"{artist_name} · " if artist_name else ""
     if city:
-        return f"张远 · {city}{category}"
-    return first_sentence[:34] or f"张远{category}动态"
+        return f"{prefix}{city}{category}"
+    return first_sentence[:38] or f"{prefix}{category}动态"
 
 
-def extract_event_from_feed(feed: dict) -> dict | None:
+def extract_event_from_feed(feed: dict, artists: list[dict] | None = None) -> dict | None:
     full_text = f"{feed.get('title', '')} {feed.get('content', '')}".strip()
-    if not any(k in full_text for k in ("张远", "远行", "白日梦", "呆呆鸟")):
+    default_artist_id = str(feed.get("artist_id") or "").strip()
+    if default_artist_id and is_noise_for_artist(full_text, default_artist_id):
+        return None
+
+    group_name, artist_id, artist_name, matched_ids = match_artists(
+        full_text, default_artist_id=default_artist_id, artists=artists
+    )
+    if is_noise_for_artist(full_text, artist_id):
+        return None
+
+    # Require explicit mention of at least one tracked entity unless already from verified artist account
+    if not default_artist_id and not matched_ids:
         return None
 
     schedule_signals = (
-        "演唱会", "巡演", "开票", "预售", "开售", "音乐节", "录制", "播出",
-        "上线", "直播", "定档", "审批通过", "官宣", "专场", "晚会", "扫楼",
-        "体育场", "体育馆", "体育中心", "CCTV", "卫视", "快闪", "发售", "应援",
+        "演唱会", "巡演", "开票", "二开", "预售", "开售", "上新", "发售", "抢票",
+        "音乐节", "嘉年华", "路演", "见面会", "签售", "生日会", "快闪",
+        "录制", "播出", "上线", "直播", "定档", "审批通过", "官宣", "专场",
+        "晚会", "扫楼", "体育场", "体育馆", "体育中心", "CCTV", "卫视", "应援",
     )
     if not any(sig in full_text for sig in schedule_signals):
         return None
@@ -153,14 +349,24 @@ def extract_event_from_feed(feed: dict) -> dict | None:
     venue = extract_venue(full_text)
     price_m = PRICE_RE.search(full_text)
     price_info = f"{price_m.group(1)} 元" if price_m else ""
-    title = clean_title(feed.get("title", ""), feed.get("content", ""), category, city)
+    title = clean_title(feed.get("title", ""), feed.get("content", ""), category, city, artist_name=artist_name)
 
     ticket_url = ""
-    if any(k in full_text for k in ("大麦", "猫眼", "开票", "预售", "购票")):
+    action_url = feed.get("url", "")
+    if any(k in full_text for k in ("大麦", "猫眼", "开票", "抢票", "购票")):
         ticket_url = "https://www.damai.cn/"
+        action_url = ticket_url
+
+    sale_status = ""
+    if category == "开票":
+        sale_status = "即将开票" if any(k in full_text for k in ("即将", "将于", "开启", "二开", "再次")) else "售票中"
+    elif category == "周边预售":
+        sale_status = "预售中" if "预售" in full_text else "周边上新"
+
+    priority = compute_priority(category, full_text, sale_status)
 
     return {
-        "uid": make_uid("ev", event_date, title[:18]),
+        "uid": make_uid("ev", artist_id, event_date, title[:18]),
         "title": title,
         "category": category,
         "event_date": event_date,
@@ -170,12 +376,19 @@ def extract_event_from_feed(feed: dict) -> dict | None:
         "venue": venue,
         "price_info": price_info,
         "ticket_url": ticket_url,
+        "action_url": action_url,
+        "sale_status": sale_status,
         "source_platform": feed.get("platform", "全网"),
         "source_name": feed.get("author", ""),
         "source_url": feed.get("url", ""),
         "description": feed.get("content", "")[:260],
         "cover_url": feed.get("cover_url", ""),
         "media_type": detect_media_type(full_text, feed.get("media_type", "")),
+        "group_name": group_name,
+        "artist_id": artist_id,
+        "artist_name": artist_name,
+        "artists": matched_ids,
+        "priority": priority,
         "is_featured": 0,
         "is_manual": 0,
     }
