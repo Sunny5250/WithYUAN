@@ -2,479 +2,347 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WithYUAN · 0713 × 十个勤天 实时情报站</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#faf9f6" />
+  <meta name="description" content="查看 0713 再就业男团、十个勤天、黄子弘凡、虞书欣、田曦薇和毛晓彤的演出、开票与周边动态，收藏喜欢的日程。" />
+  <title>WithYUAN · 演出与活动日程</title>
   <link rel="icon" type="image/svg+xml" href="./logo-daidai.svg" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <header class="topbar">
-    <div class="topbar-inner">
-      <a href="#schedule" class="brand" id="brandLink">
-        <img class="brand-logo" src="./logo-daidai.svg" alt="呆呆鸟" width="34" height="34" />
-        <div class="brand-text">
-          <span class="brand-mark">WithYUAN</span>
-          <span class="brand-sub">0713 × 十个勤天</span>
-        </div>
+    <div class="container topbar-inner">
+      <a href="#schedule" class="brand" id="brandLink" aria-label="WithYUAN 首页">
+        <img src="./logo-daidai.svg" alt="" width="40" height="40" />WithYUAN
       </a>
-
       <nav class="nav-tabs" aria-label="主导航">
-        <button class="nav-tab is-active" data-view="schedule">日程</button>
-        <button class="nav-tab" data-view="feed">动态</button>
-        <button class="nav-tab" data-view="calendar">日历</button>
-        <button class="nav-tab" data-view="accounts">账号矩阵</button>
+        <a href="#schedule" data-view="schedule" aria-current="page"><i data-icon="list"></i>日程</a>
+        <a href="#feed" data-view="feed"><i data-icon="radio"></i>动态</a>
+        <a href="#calendar" data-view="calendar"><i data-icon="calendar"></i>日历</a>
+        <a href="#accounts" data-view="accounts"><i data-icon="users"></i>账号</a>
       </nav>
-
       <div class="topbar-actions">
-        <div class="search-box" id="searchBox">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <circle cx="11" cy="11" r="7"></circle>
-            <path d="M20 20l-3.5-3.5"></path>
-          </svg>
-          <input type="search" id="searchInput" placeholder="搜索艺人、开票、周边、路演" autocomplete="off" />
-        </div>
-
-        <button class="icon-btn" id="addEventBtn" title="记录日程" aria-label="记录日程">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-            <path d="M12 5v14M5 12h14"></path>
-          </svg>
-        </button>
-
-        <button class="icon-btn" id="refreshBtn" title="同步最新动态" aria-label="同步最新动态">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-            <path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5"></path>
-            <path d="M20 4v4.5h-4.5"></path>
-          </svg>
-        </button>
-
-        <button class="icon-btn" id="settingsBtn" title="数据源与账号设置" aria-label="数据源与账号设置">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-            <path d="M4 7h16M4 17h16"></path>
-            <circle cx="9" cy="7" r="2.2" fill="var(--bg)"></circle>
-            <circle cx="15" cy="17" r="2.2" fill="var(--bg)"></circle>
-          </svg>
-        </button>
-      </div>
-    </div>
-
-    <!-- GLOBAL GROUP & ARTIST FILTER RIBBON -->
-    <div class="roster-bar">
-      <div class="roster-bar-inner">
-        <div class="roster-group-row">
-          <div class="group-tabs" id="groupFilters" role="tablist" aria-label="团体筛选">
-            <button class="group-tab is-active" data-group="全部">全部关注</button>
-            <button class="group-tab" data-group="0713"><span class="gdot gdot-0713"></span>0713 再就业男团</button>
-            <button class="group-tab" data-group="十个勤天"><span class="gdot gdot-sgqt"></span>十个勤天</button>
-          </div>
-          <div class="roster-right-tools">
-            <button class="star-filter-btn" id="starredOnlyBtn" title="仅看星标常用艺人">
-              <span class="star-glyph">★</span>
-              <span>常用星标</span>
-            </button>
-            <span class="sync-stamp-top" id="syncStampTop"></span>
-          </div>
-        </div>
-        <div class="member-strip" id="memberStrip" aria-label="成员筛选"></div>
+        <button class="icon-btn" id="mobileSearch" aria-label="搜索" aria-expanded="false" aria-controls="searchBox"><i data-icon="search"></i></button>
+        <label class="search-box" id="searchBox">
+          <i data-icon="search"></i>
+          <input type="search" id="searchInput" aria-label="搜索" placeholder="搜索艺人、城市、活动" autocomplete="off" />
+          <kbd id="shortcut">⌘ K</kbd>
+        </label>
+        <button class="icon-btn" id="refreshBtn" title="刷新" aria-label="刷新"><i data-icon="refresh"></i></button>
+        <button class="icon-btn" id="settingsBtn" title="同步设置" aria-label="同步设置" hidden><i data-icon="settings"></i></button>
+        <button class="btn-primary" id="addEventBtn" aria-label="记日程" disabled><i data-icon="plus"></i><span>记日程</span></button>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <!-- VIEW: SCHEDULE -->
-    <section class="view is-active" id="view-schedule">
-      <div id="radarMount"></div>
-      <div id="spotlightMount"></div>
-
-      <div class="filter-bar">
-        <div class="pill-group" id="categoryFilters">
-          <button class="pill is-active" data-cat="全部">全部</button>
-          <button class="pill" data-cat="开票">开票</button>
-          <button class="pill" data-cat="周边预售">周边预售</button>
-          <button class="pill" data-cat="路演">路演</button>
-          <button class="pill" data-cat="演出">演出</button>
-          <button class="pill" data-cat="活动">活动</button>
-          <button class="pill" data-cat="综艺">综艺</button>
-          <button class="pill" data-cat="音乐">音乐</button>
-          <button class="pill" data-cat="直播">直播</button>
-          <button class="pill" data-cat="路透">路透</button>
-          <button class="pill" data-cat="物料">物料</button>
-          <button class="pill" data-cat="商务">商务</button>
-        </div>
-
-        <div class="segmented" id="timeRangeToggle">
-          <button class="seg-btn is-active" data-range="upcoming">即将到来</button>
-          <button class="seg-btn" data-range="all">全部</button>
-        </div>
+    <div class="roster-bar">
+      <div class="group-tabs" id="groupFilters" role="group" aria-label="团体与艺人">
+        <button data-group="全部" aria-pressed="true">全部</button>
+        <button data-group="0713"><span class="dot"></span>0713<span class="group-long">再就业男团</span></button>
+        <button data-group="十个勤天"><span class="dot green"></span>十个勤天</button>
+        <button data-group="个人艺人" aria-controls="soloFilters"><span class="dot amber"></span>个人艺人</button>
       </div>
+      <button id="chooseMember" title="选择艺人" aria-label="选择艺人" class="tool-btn" aria-haspopup="dialog">
+        <i data-icon="users"></i><span id="memberLabel">全部成员</span><i data-icon="chevronDown"></i>
+      </button>
+      <button id="starredOnlyBtn" class="tool-btn" aria-label="只看星标" title="只看星标" aria-pressed="false">
+        <i data-icon="star"></i><span>只看星标</span>
+      </button>
+      <span id="syncStampTop"></span>
+    </div>
 
-      <div id="scheduleTimeline" class="timeline"></div>
-    </section>
+    <div id="soloFilters" role="group" aria-label="个人艺人" hidden></div>
+    <div id="loading" class="empty-state" role="status">正在加载日程…</div>
+    <noscript>请启用 JavaScript 查看日程</noscript>
 
-    <!-- VIEW: LIVE FEED -->
-    <section class="view" id="view-feed">
-      <div class="feed-toolbar">
-        <div class="filter-bar feed-filter-row">
-          <div class="pill-group" id="platformFilters">
-            <button class="pill is-active" data-platform="全部">全部平台</button>
-            <button class="pill" data-platform="微博">微博</button>
-            <button class="pill" data-platform="猫眼">猫眼</button>
-            <button class="pill" data-platform="小红书">小红书</button>
-            <button class="pill" data-platform="网易云">网易云</button>
-            <button class="pill" data-platform="新闻">新闻</button>
-            <button class="pill" data-platform="票务">票务</button>
-          </div>
-          <div class="feed-right-tools">
-            <button class="pill-sm" id="feedUrgentBtn" data-urgent="0">仅看重要节点</button>
-            <span class="sync-stamp" id="syncStamp"></span>
-          </div>
-        </div>
-
-        <div class="pill-group pill-group-subtle" id="feedCategoryFilters">
-          <button class="pill-sm is-active" data-fcat="全部">全部内容</button>
-          <button class="pill-sm" data-fcat="开票">开票</button>
-          <button class="pill-sm" data-fcat="周边预售">周边预售</button>
-          <button class="pill-sm" data-fcat="路演">路演</button>
-          <button class="pill-sm" data-fcat="演出">演出</button>
-          <button class="pill-sm" data-fcat="活动">活动</button>
-          <button class="pill-sm" data-fcat="综艺">综艺</button>
-          <button class="pill-sm" data-fcat="音乐">音乐</button>
-          <button class="pill-sm" data-fcat="直播">直播</button>
-          <button class="pill-sm" data-fcat="路透">路透</button>
-          <button class="pill-sm" data-fcat="物料">物料</button>
-          <button class="pill-sm" data-fcat="商务">商务</button>
-        </div>
-      </div>
-
-      <div id="feedMasonry" class="feed-masonry"></div>
-    </section>
-
-    <!-- VIEW: CALENDAR -->
-    <section class="view" id="view-calendar">
-      <div class="calendar-layout">
-        <div class="calendar-panel">
-          <div class="calendar-header">
-            <h2 class="calendar-month" id="calendarMonthLabel"></h2>
-            <div class="calendar-nav">
-              <button class="text-btn" id="calTodayBtn">今天</button>
-              <button class="icon-btn-sm" id="calPrevBtn" aria-label="上个月">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                  <path d="M15 6l-6 6 6 6"></path>
-                </svg>
-              </button>
-              <button class="icon-btn-sm" id="calNextBtn" aria-label="下个月">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                  <path d="M9 6l6 6-6 6"></path>
-                </svg>
-              </button>
+    <div id="views" hidden>
+      <section class="view" id="view-schedule" aria-label="日程">
+        <div id="spotlightMount"></div>
+        <div class="schedule-layout">
+          <div class="agenda">
+            <div class="section-header">
+              <h1><span id="scheduleHeading">日程一览</span><span class="count" id="eventCount" aria-live="polite"></span></h1>
+              <div class="segmented" id="timeRangeToggle" role="group" aria-label="日程范围">
+                <button data-range="upcoming">近期</button>
+                <button data-range="all">全部</button>
+                <button data-range="saved"><i data-icon="bookmark"></i>收藏</button>
+              </div>
             </div>
-          </div>
-
-          <div class="calendar-weekdays">
-            <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
-          </div>
-          <div class="calendar-grid" id="calendarGrid"></div>
-        </div>
-
-        <aside class="calendar-aside">
-          <div class="aside-head">
-            <h3 id="calendarSideTitle">本月日程</h3>
-            <div class="aside-ics-links">
-              <button class="text-link" id="exportFilteredIcsBtn">导出当前 .ics</button>
-              <a class="text-link" href="/api/calendar.ics">导出全部</a>
+            <div class="filter-bar">
+              <div class="pill-group" id="categoryFilters" role="group" aria-label="日程分类"></div>
+              <label class="select-tool"><i data-icon="sliders"></i><select id="scheduleFilters" aria-label="更多分类"></select><i data-icon="chevronDown"></i></label>
             </div>
+            <div id="scheduleTimeline"></div>
           </div>
-          <div id="calendarSideList" class="aside-list"></div>
-        </aside>
-      </div>
-    </section>
+          <aside class="quick-side">
+            <div id="miniCalendar"></div>
+            <section class="favorites">
+              <div class="section-header">
+                <h2><i data-icon="star"></i>我的星标</h2>
+                <button class="text-link" id="manageStars">管理</button>
+              </div>
+              <div id="favoriteMembers"></div>
+            </section>
+          </aside>
+        </div>
+      </section>
 
-    <!-- VIEW: ACCOUNTS MATRIX -->
-    <section class="view" id="view-accounts">
-      <div class="accounts-hero" id="accountsHero"></div>
+      <section class="view" id="view-feed" aria-label="动态" hidden>
+        <div class="section-header">
+          <h1>最新动态<span class="count" id="feedCount" aria-live="polite"></span></h1>
+          <button class="tool-btn" id="feedUrgentBtn" aria-pressed="false">只看重点</button>
+        </div>
+        <div class="filter-bar">
+          <div class="pill-group" id="platformFilters" role="group" aria-label="动态平台"></div>
+          <label class="select-tool"><select id="feedCategoryFilters" aria-label="动态分类"></select><i data-icon="chevronDown"></i></label>
+        </div>
+        <div id="feedMasonry" class="feed-masonry"></div>
+      </section>
+      <!-- VIEW: CALENDAR -->
+      <section class="view" id="view-calendar" aria-label="日历" hidden>
+        <div class="calendar-layout">
+          <div class="calendar-panel">
+            <div class="calendar-header">
+              <h2 class="calendar-month" id="calendarMonthLabel"></h2>
+              <div class="calendar-nav">
+                <button class="text-btn" id="calTodayBtn">今天</button>
+                <button class="icon-btn-sm" id="calPrevBtn" aria-label="上个月">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path d="M15 6l-6 6 6 6"></path>
+                  </svg>
+                </button>
+                <button class="icon-btn-sm" id="calNextBtn" aria-label="下个月">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path d="M9 6l6 6-6 6"></path>
+                  </svg>
+                </button>
+              </div>
+            </div>
 
-      <div class="feed-toolbar">
-        <div class="filter-bar feed-filter-row">
-          <div class="pill-group" id="accPlatformFilters">
-            <button class="pill is-active" data-acc-platform="全部">全部平台</button>
-            <button class="pill" data-acc-platform="微博">微博</button>
-            <button class="pill" data-acc-platform="小红书">小红书</button>
-            <button class="pill" data-acc-platform="抖音">抖音</button>
-            <button class="pill" data-acc-platform="B站">B站</button>
-            <button class="pill" data-acc-platform="网易云">网易云</button>
-            <button class="pill" data-acc-platform="QQ音乐">QQ音乐</button>
-            <button class="pill" data-acc-platform="猫眼">猫眼</button>
-            <button class="pill" data-acc-platform="大麦">大麦</button>
-            <button class="pill" data-acc-platform="商城">商城</button>
+            <div class="calendar-weekdays">
+              <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+            </div>
+            <div class="calendar-grid" id="calendarGrid"></div>
           </div>
-        </div>
 
-        <div class="pill-group pill-group-subtle" id="accRoleFilters">
-          <button class="pill-sm is-active" data-acc-role="全部">全部角色</button>
-          <button class="pill-sm" data-acc-role="本人">本人</button>
-          <button class="pill-sm" data-acc-role="工作室">工作室</button>
-          <button class="pill-sm" data-acc-role="团体官号">团体官号</button>
-          <button class="pill-sm" data-acc-role="周边/IP">周边/IP</button>
-          <button class="pill-sm" data-acc-role="后援/行程">后援/行程</button>
-          <button class="pill-sm" data-acc-role="票务">票务</button>
-          <button class="pill-sm" data-acc-role="音乐">音乐</button>
-          <button class="pill-sm" data-acc-role="商城">商城</button>
+          <aside class="calendar-aside">
+            <div class="aside-head">
+              <h3 id="calendarSideTitle">本月日程</h3>
+              <div class="aside-ics-links">
+                <button class="text-link" id="exportFilteredIcsBtn">导出本月</button>
+                <button class="text-link" id="exportAllIcsBtn">导出全部</button>
+              </div>
+            </div>
+            <div id="calendarSideList" class="aside-list"></div>
+          </aside>
         </div>
-      </div>
+      </section>
 
-      <div id="accountsMount" class="accounts-sections"></div>
-    </section>
+      <section class="view" id="view-accounts" aria-label="账号" hidden>
+        <div class="section-header">
+          <h1>账号导航<span class="count" id="accountCount" aria-live="polite"></span></h1>
+          <button class="tool-btn" id="profileOnly" aria-pressed="false">只看主页</button>
+        </div>
+        <div class="filter-bar">
+          <div class="pill-group" id="accPlatformFilters" role="group" aria-label="账号平台"></div>
+          <label class="select-tool"><select id="accRoleFilters" aria-label="账号类型"></select><i data-icon="chevronDown"></i></label>
+        </div>
+        <div id="accountsMount"></div>
+      </section>
+    </div>
   </main>
 
-  <!-- EVENT DETAIL DRAWER -->
-  <div class="overlay" id="drawerOverlay" hidden></div>
-  <aside class="drawer" id="eventDrawer" aria-hidden="true">
-    <div class="drawer-header">
-      <span class="drawer-cat" id="drawerCategory"></span>
-      <button class="icon-btn-sm" id="drawerCloseBtn" aria-label="关闭">
-        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+  <dialog class="modal" id="memberDialog" aria-labelledby="memberTitle">
+    <div class="modal-header">
+      <h2 id="memberTitle">选择艺人</h2>
+      <button class="icon-btn" data-close-modal="memberDialog" aria-label="关闭"><i data-icon="x"></i></button>
+    </div>
+    <div id="memberStrip"></div>
+  </dialog>
+
+  <dialog id="eventDrawer" class="drawer" aria-labelledby="drawerTitle">
+    <div class="modal-header">
+      <span id="drawerCategory"></span>
+      <button class="icon-btn" data-close-modal="eventDrawer" aria-label="关闭"><i data-icon="x"></i></button>
+    </div>
+    <div id="drawerBody"></div>
+  </dialog>
+
+  <dialog class="lightbox" id="lightbox" aria-label="图片预览">
+    <button class="icon-btn" data-close-modal="lightbox" aria-label="关闭"><i data-icon="x"></i></button>
+    <button class="icon-btn" id="lightboxPrev" aria-label="上一张"><i data-icon="left"></i></button>
+    <img id="lightboxImg" alt="图片加载失败" referrerpolicy="no-referrer" />
+    <button class="icon-btn" id="lightboxNext" aria-label="下一张"><i data-icon="right"></i></button>
+    <span id="lightboxCounter"></span>
+  </dialog>
+
+  <dialog id="addModalBackdrop" class="modal" aria-labelledby="addModalTitle">
+    <div class="modal-header">
+      <h2 id="addModalTitle">记日程</h2>
+      <button class="icon-btn" data-close-modal="addModalBackdrop" aria-label="关闭"><i data-icon="x"></i></button>
+    </div>
+    <form id="addEventForm" class="modal-form">
+      <label class="field"><span>标题</span><input type="text" name="title" required autofocus placeholder="日程名称" /></label>
+      <div class="field-row">
+        <label class="field"><span>艺人或团体</span><select name="artist_id" id="addEventArtistSelect" required></select></label>
+        <label class="field"><span>分类</span><select name="category" id="addCategory"></select></label>
+      </div>
+      <div class="field-row">
+        <label class="field"><span>日期</span><input type="date" name="event_date" required /></label>
+        <label class="field"><span>时间</span><input type="time" name="event_time" /></label>
+      </div>
+      <div class="field-row">
+        <label class="field"><span>城市</span><input type="text" name="city" /></label>
+        <label class="field"><span>场馆或平台</span><input type="text" name="venue" /></label>
+      </div>
+      <details class="settings-details">
+        <summary>来源、状态和备注</summary>
+        <div class="field-row">
+          <label class="field"><span>来源</span><select name="source_platform">
+            <option>手动记录</option><option>微博</option><option>小红书</option><option>猫眼</option><option>票务</option><option>网易云</option><option>新闻</option>
+          </select></label>
+          <label class="field"><span>状态</span><input type="text" name="sale_status" placeholder="如预售中" /></label>
+        </div>
+        <label class="field"><span>链接</span><input type="url" name="source_url" placeholder="https://" /></label>
+        <label class="field"><span>备注</span><textarea name="description" rows="3"></textarea></label>
+      </details>
+      <input type="hidden" name="cover_url" />
+      <div class="modal-footer">
+        <span class="settings-hint" id="localHint" hidden>保存在此浏览器</span>
+        <button type="button" class="btn-ghost" data-close-modal="addModalBackdrop">取消</button>
+        <button type="submit" class="btn-primary">保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="settingsModalBackdrop" class="modal modal-wide" aria-labelledby="settingsModalTitle">
+    <div class="modal-header">
+      <h3 id="settingsModalTitle">同步设置</h3>
+      <button type="button" class="icon-btn-sm" data-close-modal="settingsModalBackdrop" aria-label="关闭">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
           <path d="M6 6l12 12M18 6L6 18"></path>
         </svg>
       </button>
     </div>
-    <div class="drawer-body" id="drawerBody"></div>
-  </aside>
-
-  <!-- FULLSCREEN IMAGE LIGHTBOX -->
-  <div class="lightbox" id="lightbox" hidden>
-    <button class="lightbox-close" id="lightboxClose" aria-label="关闭大图">
-      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M6 6l12 12M18 6L6 18"></path>
-      </svg>
-    </button>
-    <button class="lightbox-nav lightbox-prev" id="lightboxPrev" aria-label="上一张">
-      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M15 6l-6 6 6 6"></path>
-      </svg>
-    </button>
-    <img id="lightboxImg" src="" alt="" />
-    <button class="lightbox-nav lightbox-next" id="lightboxNext" aria-label="下一张">
-      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M9 6l6 6-6 6"></path>
-      </svg>
-    </button>
-    <div class="lightbox-counter" id="lightboxCounter"></div>
-  </div>
-
-  <!-- ADD EVENT MODAL -->
-  <div class="modal-backdrop" id="addModalBackdrop" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="addModalTitle">
-      <div class="modal-header">
-        <h3 id="addModalTitle">记录日程</h3>
-        <button class="icon-btn-sm" data-close-modal="addModalBackdrop" aria-label="关闭">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-            <path d="M6 6l12 12M18 6L6 18"></path>
-          </svg>
-        </button>
+    <form id="settingsForm" class="modal-form">
+      <div class="settings-section-title">自动同步</div>
+      <div class="toggle-list">
+        <label class="toggle-row">微博<input type="checkbox" name="weibo_sina" data-source /></label>
+        <label class="toggle-row">猫眼演出<input type="checkbox" name="maoyan" data-source /></label>
+        <label class="toggle-row">网易云音乐<input type="checkbox" name="netease" data-source /></label>
+        <label class="toggle-row">新闻<input type="checkbox" name="news_rss" data-source /></label>
       </div>
-      <form id="addEventForm" class="modal-form">
-        <div class="field-row">
-          <label class="field">
-            <span>关联艺人 / 团体</span>
-            <select name="artist_id" id="addEventArtistSelect"></select>
-          </label>
-          <label class="field">
-            <span>分类</span>
-            <select name="category">
-              <option value="开票">开票</option>
-              <option value="周边预售">周边预售</option>
-              <option value="路演">路演</option>
-              <option value="演出" selected>演出</option>
-              <option value="活动">活动</option>
-              <option value="综艺">综艺</option>
-              <option value="音乐">音乐</option>
-              <option value="直播">直播</option>
-              <option value="路透">路透</option>
-              <option value="物料">物料</option>
-              <option value="商务">商务</option>
-            </select>
-          </label>
-        </div>
-        <label class="field">
-          <span>标题</span>
-          <input type="text" name="title" required placeholder="开票、周边预售、路演、演唱会或线下活动" />
-        </label>
-        <div class="field-row">
-          <label class="field">
-            <span>日期</span>
-            <input type="date" name="event_date" required />
-          </label>
-          <label class="field">
-            <span>时间</span>
-            <input type="time" name="event_time" />
-          </label>
-          <label class="field">
-            <span>城市</span>
-            <input type="text" name="city" placeholder="杭州 / 佛山 / 线上" />
-          </label>
-        </div>
-        <div class="field-row">
-          <label class="field">
-            <span>场馆或平台</span>
-            <input type="text" name="venue" placeholder="场馆名称、官方商城或平台" />
-          </label>
-          <label class="field">
-            <span>状态标签</span>
-            <input type="text" name="sale_status" placeholder="即将开票 / 预售中 / 路演官宣" />
-          </label>
-        </div>
-        <div class="field-row">
-          <label class="field">
-            <span>来源平台</span>
-            <select name="source_platform">
-              <option value="微博">微博</option>
-              <option value="小红书">小红书</option>
-              <option value="猫眼">猫眼</option>
-              <option value="票务">票务</option>
-              <option value="手动记录">手动记录</option>
-            </select>
-          </label>
-          <label class="field">
-            <span>购票 / 预售 / 原文链接</span>
-            <input type="url" name="source_url" placeholder="https://..." />
-          </label>
-        </div>
-        <input type="hidden" name="cover_url" />
-        <label class="field">
-          <span>备注</span>
-          <textarea name="description" rows="3" placeholder="票价、预售规则、路演地点或无料发放信息"></textarea>
-        </label>
-        <div class="modal-footer">
-          <button type="button" class="btn-ghost" data-close-modal="addModalBackdrop">取消</button>
-          <button type="submit" class="btn-primary">保存</button>
-        </div>
-      </form>
-    </div>
-  </div>
+      <details class="settings-details">
+        <summary>同步的团体与成员 <span id="settingsArtistCount"></span></summary>
+        <div id="settingsArtistToggles" class="artist-toggle-grid"></div>
+      </details>
 
-  <!-- SETTINGS MODAL (LOCAL MODE) -->
-  <div class="modal-backdrop" id="settingsModalBackdrop" hidden>
-    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
-      <div class="modal-header">
-        <h3 id="settingsModalTitle">数据源与账号管理</h3>
-        <button class="icon-btn-sm" data-close-modal="settingsModalBackdrop" aria-label="关闭">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-            <path d="M6 6l12 12M18 6L6 18"></path>
-          </svg>
-        </button>
-      </div>
-      <form id="settingsForm" class="modal-form">
-        <div class="settings-section-title">云端免登录自动采集源</div>
-        <div class="toggle-list">
-          <label class="toggle-row">
-            <span>微博 · 新浪移动镜像（32 个已核验官号/本人/工作室）</span>
-            <input type="checkbox" name="weibo_sina" />
-          </label>
-          <label class="toggle-row">
-            <span>猫眼演出 · 全员实时票务与音乐节监测</span>
-            <input type="checkbox" name="maoyan" />
-          </label>
-          <label class="toggle-row">
-            <span>网易云音乐 · 全员最新单曲与专辑</span>
-            <input type="checkbox" name="netease" />
-          </label>
-          <label class="toggle-row">
-            <span>全网新闻 RSS · 开票 / 周边预售 / 路演聚合</span>
-            <input type="checkbox" name="news_rss" />
-          </label>
-        </div>
-
-        <div class="settings-section-title">小红书本机安全抓取（按需手动触发，防个人账号风控）</div>
-        <div class="toggle-list">
-          <div class="toggle-row toggle-row-action">
-            <label class="toggle-inline">
-              <input type="checkbox" name="xhs_browser" />
-              <span>启用小红书本机浏览器抓取（单次上限 12 页）</span>
-            </label>
-            <div class="xhs-btn-group">
-              <button type="button" class="btn-chip" id="xhsLoginBtn">扫码登录</button>
-              <button type="button" class="btn-chip btn-chip-solid" id="xhsSyncNowBtn">同步小红书</button>
-            </div>
+      <div class="settings-section-title">手动同步</div>
+      <div class="toggle-list">
+        <div class="toggle-row toggle-row-action">
+          <label class="toggle-inline"><input type="checkbox" name="xhs_browser" data-source />小红书</label>
+          <div class="xhs-btn-group">
+            <button type="button" class="btn-chip" id="xhsLoginBtn">扫码登录</button>
+            <button type="button" class="btn-chip btn-chip-solid" id="xhsSyncNowBtn">同步笔记</button>
           </div>
         </div>
+      </div>
+      <p class="settings-hint" id="xhsSetupHint" hidden>双击 setup_browser.command 安装浏览器组件</p>
+      <details class="settings-details" id="xhsOptions">
+        <summary>小红书同步范围 <span id="xhsArtistCount"></span></summary>
+        <div id="xhsArtistToggles" class="artist-toggle-grid"></div>
+        <label class="field">
+          <span>每次最多同步的页数（2–12）</span>
+          <input type="number" name="xhs_max_pages" min="2" max="12" required />
+        </label>
+      </details>
 
-        <div class="settings-section-title">已启用同步主体（修改会同步写回 artists.json）</div>
-        <div class="artist-toggle-grid" id="settingsArtistToggles"></div>
-
-        <div class="settings-section-title">补充自定义官方账号入口（写回 artists.json）</div>
+      <details class="settings-details">
+        <summary>添加账号</summary>
         <div class="field-row">
           <label class="field">
-            <span>主体</span>
+            <span>团体或成员</span>
             <select id="newAccArtist"></select>
           </label>
           <label class="field">
             <span>平台</span>
             <select id="newAccPlatform">
-              <option value="小红书">小红书</option>
-              <option value="抖音">抖音</option>
-              <option value="B站">B站</option>
-              <option value="微博">微博</option>
-              <option value="商城">商城</option>
-              <option value="大麦">大麦</option>
-              <option value="QQ音乐">QQ音乐</option>
+              <option>小红书</option>
+              <option>抖音</option>
+              <option>B站</option>
+              <option>微博</option>
+              <option>商城</option>
+              <option>猫眼</option>
+              <option>大麦</option>
+              <option>网易云</option>
+              <option>QQ音乐</option>
+              <option>新闻</option>
+              <option>Instagram</option>
             </select>
           </label>
           <label class="field">
-            <span>角色</span>
+            <span>账号类型</span>
             <select id="newAccRole">
-              <option value="本人">本人</option>
-              <option value="工作室">工作室</option>
-              <option value="周边/IP">周边/IP</option>
-              <option value="后援/行程">后援/行程</option>
-              <option value="商城">商城</option>
+              <option>本人</option>
+              <option>工作室</option>
+              <option>助理</option>
+              <option>团体官号</option>
+              <option>周边/IP</option>
+              <option>后援/行程</option>
+              <option>商城</option>
+              <option>票务</option>
+              <option>音乐</option>
             </select>
           </label>
         </div>
         <div class="field-row">
           <label class="field">
             <span>账号名称</span>
-            <input type="text" id="newAccName" placeholder="如：十个勤天官方商城 / 某工作室" />
+            <input type="text" id="newAccName" />
           </label>
           <label class="field">
             <span>主页链接</span>
-            <input type="url" id="newAccUrl" placeholder="https://..." />
+            <input type="url" id="newAccUrl" placeholder="https://" />
           </label>
         </div>
+      </details>
 
-        <div class="settings-section-title">高级（仅存本机 SQLite，绝不提交到 Git）</div>
+      <details class="settings-details">
+        <summary>高级设置</summary>
         <label class="field">
-          <span>可选微博 Cookie（用于解锁未收录镜像的账号）</span>
-          <input type="password" name="weibo_cookie" placeholder="可选：留空则仅使用免登录镜像" autocomplete="off" />
+          <span>自动同步间隔（分钟）</span>
+          <input type="number" name="refresh_interval_minutes" min="5" max="180" required />
         </label>
-
         <label class="field">
-          <span>自定义 RSS / RSSHub 订阅（每行一个）</span>
-          <textarea name="rsshub_urls" rows="2" placeholder="可选：填入其他平台 RSS 链接"></textarea>
+          <span>微博 Cookie</span>
+          <input type="password" name="weibo_cookie" autocomplete="off" />
         </label>
+        <label class="toggle-inline" id="clearCookieRow" hidden>
+          <input type="checkbox" name="clear_weibo_cookie" />清除已保存的 Cookie
+        </label>
+        <label class="field">
+          <span>RSS / RSSHub 订阅</span>
+          <textarea name="rsshub_urls" rows="3" placeholder="每行一个链接"></textarea>
+        </label>
+      </details>
 
-        <div class="field-row">
-          <label class="field field-sm">
-            <span>云端源刷新间隔（分钟）</span>
-            <input type="number" name="refresh_interval_minutes" min="5" max="180" value="15" />
-          </label>
-          <label class="field field-sm">
-            <span>小红书单次上限（页）</span>
-            <input type="number" name="xhs_max_pages" min="2" max="12" value="12" />
-          </label>
+      <p class="settings-error" id="settingsError" role="alert" hidden></p>
+      <div class="modal-footer modal-footer-between">
+        <button type="button" class="text-link" id="settingsExportBtn">导出全部日程</button>
+        <div class="footer-right">
+          <button type="button" class="btn-ghost" data-close-modal="settingsModalBackdrop">取消</button>
+          <button type="submit" class="btn-primary">保存并同步</button>
         </div>
-
-        <div class="modal-footer modal-footer-between">
-          <a class="text-link" href="/api/calendar.ics">导出全部日历 (.ics)</a>
-          <div class="footer-right">
-            <button type="button" class="btn-ghost" data-close-modal="settingsModalBackdrop">取消</button>
-            <button type="submit" class="btn-primary">保存并同步</button>
-          </div>
-        </div>
-      </form>
-    </div>
-  </div>
-
+      </div>
+    </form>
+  </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-
+  <script src="./calendar.js"></script>
+  <script src="./accounts.js"></script>
+  <script src="./schedule.js"></script>
+  <script src="./feed.js"></script>
+  <script src="./settings.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

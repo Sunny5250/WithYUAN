@@ -12,7 +12,7 @@ if [[ "$*" != *"--no-xhs"* ]]; then
   EXTRA_FLAGS="$EXTRA_FLAGS --xhs"
 fi
 
-echo "正在同步 0713 × 十个勤天最新数据并导出静态页面..."
+echo "正在同步 WithYUAN 最新数据并导出静态页面..."
 "$PY" export_static.py $EXTRA_FLAGS
 
 git add docs/ data/artists.json data/local-snapshot.json

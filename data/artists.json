@@ -2045,5 +2045,587 @@
         "enabled": true
       }
     ]
+  },
+  {
+    "id": "huangzihongfan",
+    "name": "黄子弘凡",
+    "group": "个人艺人",
+    "group_label": "个人艺人",
+    "is_group": false,
+    "sort_order": 1,
+    "enabled": true,
+    "aliases": ["黄子弘凡", "黄子弘凡_Lars", "黄子弘凡-Lars", "黄子弘凡Lars", "黃子弘凡", "Lars Huang", "除了快乐禁止入内"],
+    "maoyan_keyword": "黄子弘凡",
+    "netease_artist_id": "34862670",
+    "news_queries": [
+      "黄子弘凡 开票 OR 演唱会 OR 音乐节 OR 巡演",
+      "黄子弘凡 周边 OR 预售 OR 快闪 OR 路演"
+    ],
+    "xhs_keywords": [
+      "黄子弘凡 演唱会 开票 巡演",
+      "黄子弘凡 周边 预售 快闪 路演"
+    ],
+    "accounts": [
+      {
+        "id": "wb-hzhf-self",
+        "platform": "微博",
+        "role": "本人",
+        "name": "黄子弘凡_Lars",
+        "handle": "@黄子弘凡_Lars",
+        "url": "https://weibo.com/u/5599239416",
+        "weibo_uid": "5599239416",
+        "sina_media_id": "5599239416",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-hzhf-studio",
+        "platform": "微博",
+        "role": "工作室",
+        "name": "黄子弘凡工作室",
+        "handle": "@黄子弘凡工作室",
+        "url": "https://weibo.com/u/7318140343",
+        "weibo_uid": "7318140343",
+        "sina_media_id": "7318140343",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-hzhf-tour",
+        "platform": "微博",
+        "role": "票务",
+        "name": "黄子弘凡除了快乐禁止入内巡演",
+        "handle": "@黄子弘凡除了快乐禁止入内巡演",
+        "url": "https://weibo.com/u/7933575869",
+        "weibo_uid": "7933575869",
+        "sina_media_id": "7933575869",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-hzhf-schedule",
+        "platform": "微博",
+        "role": "后援/行程",
+        "name": "黄子弘凡_421号传声元",
+        "handle": "@黄子弘凡_421号传声元",
+        "url": "https://weibo.com/u/7931199123",
+        "weibo_uid": "7931199123",
+        "sina_media_id": "7931199123",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-hzhf-fans",
+        "platform": "微博",
+        "role": "后援/行程",
+        "name": "黄子弘凡官方后援会",
+        "handle": "@黄子弘凡官方后援会",
+        "url": "https://weibo.com/u/7920826826",
+        "weibo_uid": "7920826826",
+        "sina_media_id": "7920826826",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "ncm-hzhf",
+        "platform": "网易云",
+        "role": "音乐",
+        "name": "黄子弘凡 · 网易云音乐",
+        "handle": "艺人ID 34862670",
+        "url": "https://music.163.com/#/artist?id=34862670",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "maoyan-hzhf",
+        "platform": "猫眼",
+        "role": "票务",
+        "name": "猫眼演出 · 黄子弘凡",
+        "handle": "自动监测开票",
+        "url": "https://show.maoyan.com/qqw#/search?k=%E9%BB%84%E5%AD%90%E5%BC%98%E5%87%A1",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "damai-hzhf",
+        "platform": "大麦",
+        "role": "票务",
+        "name": "大麦 · 黄子弘凡演出",
+        "handle": "黄子弘凡",
+        "url": "https://search.damai.cn/search.htm?keyword=%E9%BB%84%E5%AD%90%E5%BC%98%E5%87%A1",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "xhs-hzhf-self",
+        "platform": "小红书",
+        "role": "本人",
+        "name": "小红书 · 黄子弘凡",
+        "handle": "黄子弘凡Lars",
+        "url": "https://www.xiaohongshu.com/search_result?keyword=%E9%BB%84%E5%AD%90%E5%BC%98%E5%87%A1Lars",
+        "sync_mode": "local_browser",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "dy-hzhf-self",
+        "platform": "抖音",
+        "role": "本人",
+        "name": "抖音 · 黄子弘凡",
+        "handle": "黄子弘凡",
+        "url": "https://www.douyin.com/search/%E9%BB%84%E5%AD%90%E5%BC%98%E5%87%A1",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "bili-hzhf-self",
+        "platform": "B站",
+        "role": "本人",
+        "name": "黄子弘凡-Lars",
+        "handle": "UID 544142239",
+        "url": "https://space.bilibili.com/544142239",
+        "sync_mode": "direct_link",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "qqm-hzhf",
+        "platform": "QQ音乐",
+        "role": "音乐",
+        "name": "QQ音乐 · 黄子弘凡",
+        "handle": "黄子弘凡",
+        "url": "https://y.qq.com/n/ryqq/search?w=%E9%BB%84%E5%AD%90%E5%BC%98%E5%87%A1",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "yushuxin",
+    "name": "虞书欣",
+    "group": "个人艺人",
+    "group_label": "个人艺人",
+    "is_group": false,
+    "sort_order": 2,
+    "enabled": true,
+    "aliases": ["虞书欣", "虞书欣Esther", "虞書欣", "Esther Yu", "Yu Shuxin", "虞书欣小美女"],
+    "maoyan_keyword": "虞书欣",
+    "netease_artist_id": "31468621",
+    "news_queries": [
+      "虞书欣 路演 OR 见面会 OR 开票 OR 首映礼",
+      "虞书欣 定档 OR 录制 OR 品牌活动 OR 直播"
+    ],
+    "xhs_keywords": [
+      "虞书欣 路演 见面会 开票",
+      "虞书欣 行程 品牌活动 录制"
+    ],
+    "accounts": [
+      {
+        "id": "wb-ysx-self",
+        "platform": "微博",
+        "role": "本人",
+        "name": "虞书欣Esther",
+        "handle": "@虞书欣Esther",
+        "url": "https://weibo.com/u/5620452341",
+        "weibo_uid": "5620452341",
+        "sina_media_id": "5620452341",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-ysx-studio",
+        "platform": "微博",
+        "role": "工作室",
+        "name": "虞书欣工作室",
+        "handle": "@虞书欣工作室",
+        "url": "https://weibo.com/u/6154306032",
+        "weibo_uid": "6154306032",
+        "sina_media_id": "6154306032",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-ysx-focus",
+        "platform": "微博",
+        "role": "工作室",
+        "name": "虞书欣非官方机位",
+        "handle": "@虞书欣非官方机位",
+        "url": "https://weibo.com/u/7755139770",
+        "weibo_uid": "7755139770",
+        "sina_media_id": "7755139770",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-ysx-fans",
+        "platform": "微博",
+        "role": "后援/行程",
+        "name": "虞书欣粉丝后援团",
+        "handle": "@虞书欣粉丝后援团",
+        "url": "https://weibo.com/u/5869839640",
+        "weibo_uid": "5869839640",
+        "sina_media_id": "5869839640",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "ncm-ysx",
+        "platform": "网易云",
+        "role": "音乐",
+        "name": "虞书欣 · 网易云音乐",
+        "handle": "艺人ID 31468621",
+        "url": "https://music.163.com/#/artist?id=31468621",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "maoyan-ysx",
+        "platform": "猫眼",
+        "role": "票务",
+        "name": "猫眼演出 · 虞书欣",
+        "handle": "自动监测开票",
+        "url": "https://show.maoyan.com/qqw#/search?k=%E8%99%9E%E4%B9%A6%E6%AC%A3",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "damai-ysx",
+        "platform": "大麦",
+        "role": "票务",
+        "name": "大麦 · 虞书欣演出",
+        "handle": "虞书欣",
+        "url": "https://search.damai.cn/search.htm?keyword=%E8%99%9E%E4%B9%A6%E6%AC%A3",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "xhs-ysx-self",
+        "platform": "小红书",
+        "role": "本人",
+        "name": "小红书 · 虞书欣",
+        "handle": "虞书欣Esther",
+        "url": "https://www.xiaohongshu.com/search_result?keyword=%E8%99%9E%E4%B9%A6%E6%AC%A3Esther",
+        "sync_mode": "local_browser",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "dy-ysx-self",
+        "platform": "抖音",
+        "role": "本人",
+        "name": "抖音 · 虞书欣",
+        "handle": "虞书欣Esther",
+        "url": "https://www.douyin.com/search/%E8%99%9E%E4%B9%A6%E6%AC%A3Esther",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "bili-ysx-self",
+        "platform": "B站",
+        "role": "本人",
+        "name": "虞书欣小美女",
+        "handle": "UID 309441717",
+        "url": "https://space.bilibili.com/309441717",
+        "sync_mode": "direct_link",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "qqm-ysx",
+        "platform": "QQ音乐",
+        "role": "音乐",
+        "name": "QQ音乐 · 虞书欣",
+        "handle": "虞书欣",
+        "url": "https://y.qq.com/n/ryqq/search?w=%E8%99%9E%E4%B9%A6%E6%AC%A3",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "tianxiwei",
+    "name": "田曦薇",
+    "group": "个人艺人",
+    "group_label": "个人艺人",
+    "is_group": false,
+    "sort_order": 3,
+    "enabled": true,
+    "aliases": ["田曦薇", "Tian Xiwei", "Tian Xi Wei", "到底田不田曦薇", "喂喂薇传声筒"],
+    "maoyan_keyword": "田曦薇",
+    "netease_artist_id": "",
+    "news_queries": [
+      "田曦薇 路演 OR 首映 OR 见面会 OR 线下活动",
+      "田曦薇 品牌活动 OR 直播 OR 综艺录制 OR 定档"
+    ],
+    "xhs_keywords": [
+      "田曦薇 行程 路演 见面会",
+      "田曦薇 品牌活动 直播 线下"
+    ],
+    "accounts": [
+      {
+        "id": "wb-txw-self",
+        "platform": "微博",
+        "role": "本人",
+        "name": "田曦薇",
+        "handle": "@田曦薇",
+        "url": "https://weibo.com/u/2731935637",
+        "weibo_uid": "2731935637",
+        "sina_media_id": "2731935637",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-txw-assistant",
+        "platform": "微博",
+        "role": "助理",
+        "name": "田曦薇不拍我来拍",
+        "handle": "助理 · @田曦薇不拍我来拍",
+        "url": "https://weibo.com/u/7818907874",
+        "weibo_uid": "7818907874",
+        "sina_media_id": "7818907874",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-txw-schedule",
+        "platform": "微博",
+        "role": "后援/行程",
+        "name": "喂喂薇传声筒",
+        "handle": "@喂喂薇传声筒",
+        "url": "https://weibo.com/u/7810130101",
+        "weibo_uid": "7810130101",
+        "sina_media_id": "7810130101",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-txw-fans",
+        "platform": "微博",
+        "role": "后援/行程",
+        "name": "田曦薇官方粉丝后援会",
+        "handle": "@田曦薇官方粉丝后援会",
+        "url": "https://weibo.com/u/6469394452",
+        "weibo_uid": "6469394452",
+        "sina_media_id": "6469394452",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "ig-txw-self",
+        "platform": "Instagram",
+        "role": "本人",
+        "name": "田曦薇",
+        "handle": "@vv.tian",
+        "url": "https://www.instagram.com/vv.tian/",
+        "sync_mode": "direct_link",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "maoyan-txw",
+        "platform": "猫眼",
+        "role": "票务",
+        "name": "猫眼演出 · 田曦薇",
+        "handle": "自动监测开票",
+        "url": "https://show.maoyan.com/qqw#/search?k=%E7%94%B0%E6%9B%A6%E8%96%87",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "damai-txw",
+        "platform": "大麦",
+        "role": "票务",
+        "name": "大麦 · 田曦薇演出",
+        "handle": "田曦薇",
+        "url": "https://search.damai.cn/search.htm?keyword=%E7%94%B0%E6%9B%A6%E8%96%87",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "xhs-txw-self",
+        "platform": "小红书",
+        "role": "本人",
+        "name": "小红书 · 田曦薇",
+        "handle": "田曦薇",
+        "url": "https://www.xiaohongshu.com/search_result?keyword=%E7%94%B0%E6%9B%A6%E8%96%87",
+        "sync_mode": "local_browser",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "dy-txw-self",
+        "platform": "抖音",
+        "role": "本人",
+        "name": "抖音 · 田曦薇",
+        "handle": "小田",
+        "url": "https://www.douyin.com/search/%E7%94%B0%E6%9B%A6%E8%96%87",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "bili-txw-self",
+        "platform": "B站",
+        "role": "本人",
+        "name": "到底田不田曦薇",
+        "handle": "到底田不田曦薇",
+        "url": "https://search.bilibili.com/upuser?keyword=%E5%88%B0%E5%BA%95%E7%94%B0%E4%B8%8D%E7%94%B0%E6%9B%A6%E8%96%87",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "maoxiaotong",
+    "name": "毛晓彤",
+    "group": "个人艺人",
+    "group_label": "个人艺人",
+    "is_group": false,
+    "sort_order": 4,
+    "enabled": true,
+    "aliases": ["毛晓彤", "毛曉彤", "毛晓彤工作室", "毛晓彤全球粉丝团", "Rachel Momo", "Mao Xiaotong", "毛毛彤的工作日志"],
+    "maoyan_keyword": "毛晓彤",
+    "netease_artist_id": "",
+    "news_queries": [
+      "毛晓彤 路演 OR 首映 OR 见面会 OR 品牌活动",
+      "毛晓彤 官宣 OR 定档 OR 开票 OR 综艺录制"
+    ],
+    "xhs_keywords": [
+      "毛晓彤 路演 首映 见面会",
+      "毛晓彤 品牌活动 行程 录制"
+    ],
+    "accounts": [
+      {
+        "id": "wb-mxt-self",
+        "platform": "微博",
+        "role": "本人",
+        "name": "毛晓彤",
+        "handle": "@毛晓彤",
+        "url": "https://weibo.com/u/1246229612",
+        "weibo_uid": "1246229612",
+        "sina_media_id": "1246229612",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-mxt-studio",
+        "platform": "微博",
+        "role": "工作室",
+        "name": "毛晓彤工作室",
+        "handle": "@毛晓彤工作室",
+        "url": "https://weibo.com/u/6138359020",
+        "weibo_uid": "6138359020",
+        "sina_media_id": "6138359020",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "wb-mxt-fans",
+        "platform": "微博",
+        "role": "后援/行程",
+        "name": "毛晓彤全球粉丝团",
+        "handle": "@毛晓彤全球粉丝团",
+        "url": "https://weibo.com/u/2810966255",
+        "weibo_uid": "2810966255",
+        "sina_media_id": "2810966255",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": true,
+        "enabled": true
+      },
+      {
+        "id": "maoyan-mxt",
+        "platform": "猫眼",
+        "role": "票务",
+        "name": "猫眼演出 · 毛晓彤",
+        "handle": "毛晓彤",
+        "url": "https://show.maoyan.com/qqw#/search?k=%E6%AF%9B%E6%99%93%E5%BD%A4",
+        "sync_mode": "cloud_auto",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "damai-mxt",
+        "platform": "大麦",
+        "role": "票务",
+        "name": "大麦 · 毛晓彤演出",
+        "handle": "毛晓彤",
+        "url": "https://search.damai.cn/search.htm?keyword=%E6%AF%9B%E6%99%93%E5%BD%A4",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "xhs-mxt-self",
+        "platform": "小红书",
+        "role": "本人",
+        "name": "小红书 · 毛晓彤",
+        "handle": "毛晓彤",
+        "url": "https://www.xiaohongshu.com/search_result?keyword=%E6%AF%9B%E6%99%93%E5%BD%A4",
+        "sync_mode": "local_browser",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "dy-mxt-self",
+        "platform": "抖音",
+        "role": "本人",
+        "name": "抖音 · 毛晓彤",
+        "handle": "毛晓彤",
+        "url": "https://www.douyin.com/search/%E6%AF%9B%E6%99%93%E5%BD%A4",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "dy-mxt-studio",
+        "platform": "抖音",
+        "role": "工作室",
+        "name": "抖音 · 毛晓彤工作室",
+        "handle": "毛晓彤工作室",
+        "url": "https://www.douyin.com/search/%E6%AF%9B%E6%99%93%E5%BD%A4%E5%B7%A5%E4%BD%9C%E5%AE%A4",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      },
+      {
+        "id": "bili-mxt-self",
+        "platform": "B站",
+        "role": "本人",
+        "name": "B站 · 毛晓彤",
+        "handle": "毛晓彤",
+        "url": "https://search.bilibili.com/upuser?keyword=%E6%AF%9B%E6%99%93%E5%BD%A4",
+        "sync_mode": "direct_link",
+        "is_verified_profile": false,
+        "enabled": true
+      }
+    ]
   }
 ]

@@ -58,6 +58,11 @@ class TestExportAndServer(unittest.TestCase):
         self.assertTrue({"0713", "sgqt", "zhangyuan", "suxing", "luhu"}.issubset(target_artists))
 
         all_ids = [a["id"] for a in roster]
+        db.init_db()
+        settings = db.save_settings({"xhs_selected_artists": all_ids})
+        self.assertEqual(settings["xhs_selected_artists"], all_ids)
+        solo = xhs_browser.build_xhs_targets(roster, selected_ids=["huangzihongfan"])
+        self.assertEqual({t["artist"]["name"] for t in solo}, {"黄子弘凡"})
         capped = xhs_browser.build_xhs_targets(roster, selected_ids=all_ids, max_pages=12)
         self.assertLessEqual(len(capped), 12)
 
@@ -151,14 +156,29 @@ class TestExportAndServer(unittest.TestCase):
         self.assertNotIn("SUPER_SECRET_COOKIE_XYZ", raw_text)
 
         exported = json.loads(raw_text)
-        self.assertEqual(len(exported["artists"]), 18)
+        self.assertEqual(len(exported["artists"]), len(artists.load_artists()))
         ev_uids = {e["uid"] for e in exported["events"]}
         fd_uids = {f["uid"] for f in exported["feeds"]}
         self.assertIn("cloud-old-1", ev_uids)
         self.assertIn("manual-local-1", ev_uids)
         self.assertNotIn("manual-deleted-9", ev_uids)
         self.assertIn("xhsb-local-99", fd_uids)
-        self.assertEqual(summary["artists"], 18)
+        self.assertEqual(summary["artists"], len(artists.load_artists()))
+
+    def test_first_deployment_seeds_only_new_artist_public_data(self):
+        db.init_db()
+        prior = {"artists": [{"id": "zhangyuan"}]}
+        feed = {"artist_id": "maoxiaotong", "uid": "mxt", "title": "新剧", "content": "新剧开播"}
+        event = {"artist_id": "huangzihongfan", "uid": "hzhf", "title": "演唱会", "event_date": "2027-01-09"}
+        export_static.DOCS_DATA_DIR.mkdir(parents=True)
+        (export_static.DOCS_DATA_DIR / "site-data.json").write_text(json.dumps({
+            "events": [event, dict(event, uid="private", is_manual=1)],
+            "feeds": [feed, dict(feed, uid="previous", artist_id="zhangyuan")],
+        }), encoding="utf-8")
+        export_static._seed_new_artists(prior)
+        self.assertEqual([e["uid"] for e in db.list_events(artist_id="huangzihongfan")], ["hzhf"])
+        self.assertIn("mxt", [f["uid"] for f in db.list_feeds()])
+        self.assertNotIn("previous", [f["uid"] for f in db.list_feeds()])
 
     def test_server_endpoints_and_cookie_isolation(self):
         db.init_db()
@@ -170,7 +190,7 @@ class TestExportAndServer(unittest.TestCase):
             base = f"http://127.0.0.1:{port}"
             with urllib.request.urlopen(f"{base}/api/artists") as r:
                 arts_resp = json.loads(r.read().decode("utf-8"))
-            self.assertEqual(len(arts_resp["artists"]), 18)
+            self.assertEqual(len(arts_resp["artists"]), len(artists.load_artists()))
 
             # Save cookie via /api/settings — response MUST NOT echo plaintext cookies!
             req = urllib.request.Request(

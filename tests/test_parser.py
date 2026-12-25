@@ -8,6 +8,26 @@ import parser
 
 
 class TestMultiArtistParser(unittest.TestCase):
+    def test_solo_artist_and_shared_show(self):
+        solo = {"黄子弘凡": "huangzihongfan", "虞书欣": "yushuxin", "田曦薇": "tianxiwei", "毛晓彤": "maoxiaotong"}
+        for name, aid in solo.items():
+            with self.subTest(name=name):
+                self.assertEqual(parser.match_artists(name + "见面会"), ("个人艺人", aid, name, [aid]))
+        group, _, _, ids = parser.match_artists("张远和黄子弘凡合唱")
+        self.assertEqual(group, "跨团")
+        self.assertEqual(set(ids), {"zhangyuan", "huangzihongfan"})
+
+    def test_screen_releases_and_in_person_premieres(self):
+        event = parser.extract_event_from_feed({
+            "title": "田曦薇新剧定档", "content": "2027年1月2日20:00腾讯视频开播",
+            "artist_id": "tianxiwei", "published_at": "2026-12-26 12:00",
+        })
+        self.assertEqual((event["category"], event["event_date"], event["event_time"]), ("影视", "2027-01-02", "20:00"))
+        self.assertEqual((event["city"], event["venue"]), ("线上", "腾讯视频"))
+        self.assertEqual(parser.classify_category("电影上映现场首映礼"), "路演")
+        self.assertEqual(parser.classify_category("综艺节目定档播出"), "综艺")
+        self.assertEqual(parser.classify_category("毛晓彤新剧追剧日历"), "影视")
+
     def test_luhu_automotive_disambiguation(self):
         self.assertTrue(parser.is_noise_for_artist("2026款路虎揽胜极光SUV试驾降价5万", "luhu"))
         self.assertTrue(parser.is_noise_for_artist("陆虎卫士越野车4S店优惠活动", "luhu"))
@@ -115,6 +135,31 @@ class TestMultiArtistParser(unittest.TestCase):
         self.assertIsNotNone(ev)
         self.assertEqual(ev["event_date"], "2026-04-11")
 
+    def test_new_years_eve_uses_outgoing_year_unless_date_is_explicit(self):
+        announcement = "2026再出发，去往2027新的旅程！#2026B站跨年晚会# "
+        for date, expected in (
+            ("12月31日", "2026-12-31"), ("12/31", "2026-12-31"),
+            ("2027年12月31日", "2027-12-31"), ("1月1日", "2027-01-01"),
+        ):
+            with self.subTest(date=date):
+                result = parser.extract_date_time(announcement + date + " 19:30", 2026, 12)
+                self.assertEqual(result, (expected, "19:30"))
+
+    def test_year_end_repair_needs_clear_evidence_and_respects_explicit_dates(self):
+        recap = "回顾2026，2027跨年晚会 12月31日见"
+        self.assertEqual(parser.extract_date_time(recap, 2027, 12)[0], "2027-12-31")
+        for text, date, expected in (
+            (recap, "2027-12-31", "2027-12-31"),
+            ("2026跨年晚会，12月31日一起迎接 2027", "2027-12-31", "2026-12-31"),
+            ("2026跨年晚会迎接2027，2027年12月31日回顾", "2027-12-31", "2027-12-31"),
+            ("2029跨年晚会迎接2030，2030年12月31日回顾", "2030-12-31", "2030-12-31"),
+        ):
+            with self.subTest(text=text):
+                item = {"uid": "ev-legacy", "title": text, "event_date": date}
+                parser.repair_event_details(item)
+                parser.repair_event_details(item)
+                self.assertEqual(item["event_date"], expected)
+
     def test_ticket_drop_date_takes_precedence_over_concert_date(self):
         feed_ticket = {
             "platform": "微博",
@@ -132,6 +177,26 @@ class TestMultiArtistParser(unittest.TestCase):
         self.assertEqual(ev["category"], "开票")
         self.assertEqual(ev["event_date"], "2027-01-05")
         self.assertEqual(ev["event_time"], "12:00")
+
+    def test_ticket_clock_comes_from_complete_post_when_title_is_cut_short(self):
+        content = "「你来啦」就要收官啦！！ 演出时间是 01月30日，在杭州！！！ 开票时间是 01月05日，12:00！！！"
+        event = parser.extract_event_from_feed({
+            "title": content.split(":")[0],
+            "content": content,
+            "artist_id": "jiangdunhao",
+            "published_at": "2026-12-25 11:44",
+        })
+        self.assertEqual(event["event_date"], "2027-01-05")
+        self.assertEqual(event["event_time"], "12:00")
+        self.assertEqual(event["sale_status"], "开票提醒")
+
+    def test_dates_and_opening_hours_are_not_prices(self):
+        for text in ("2026-12-14 上线", "2026.12.30-2027.01.01 10:00-22:00", "12/12 南昌站"):
+            with self.subTest(text=text):
+                self.assertEqual(parser.extract_price(text), "")
+        self.assertEqual(parser.extract_price("10:00-22:00，票价 380 / 580 / 980"), "380 / 580 / 980 元")
+        self.assertEqual(parser.extract_price("门票380-1280 元"), "380-1280 元")
+        self.assertEqual(parser.extract_price("周边售价￥99.90"), "99.90 元")
 
     def test_venue_does_not_capture_time_digits_and_action_url_not_sina(self):
         self.assertEqual(parser.extract_venue("12月31日19:30衢州市体育中心见"), "衢州市体育中心")

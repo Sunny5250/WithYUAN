@@ -208,6 +208,39 @@ class TestMultiSourceFetchers(unittest.TestCase):
         evs = db.list_events(artist_id="suxing")
         self.assertEqual(len(evs), 1)
 
+    def test_custom_rss_never_receives_platform_cookies(self):
+        urls = [f"https://feeds.example.com/{path}" for path in ("news", "weibo", "xhs")]
+        db.save_settings({
+            "rsshub_urls": urls,
+            "weibo_cookie": "SUB=test",
+            "xhs_cookie": "web_session=test",
+            "sources": {"maoyan": False, "netease": False, "news_rss": False},
+        })
+        roster = [{
+            "id": "suxing", "name": "苏醒", "group": "0713",
+            "accounts": [{"id": "wb-test", "platform": "微博", "name": "苏醒", "weibo_uid": "123"}],
+        }]
+        rss = "<rss><channel><item><title>苏醒巡演</title></item></channel></rss>"
+
+        def fake_open(req, **kwargs):
+            response = mock.MagicMock()
+            response.__enter__.return_value = response
+            response.headers.get_content_charset.return_value = "utf-8"
+            response.read.return_value = ("{}" if req.host == "m.weibo.cn" else rss).encode()
+            return response
+
+        with mock.patch.object(fetchers.artists_mod, "load_artists", return_value=roster), \
+             mock.patch.object(fetchers.urllib.request, "urlopen", side_effect=fake_open) as opened:
+            status = fetchers.run_sync()
+
+        requests = {call.args[0].full_url: call.args[0] for call in opened.call_args_list}
+        for index, url in enumerate(urls):
+            self.assertIsNone(requests[url].get_header("Cookie"))
+            self.assertEqual(status["sources"][f"custom-rss-{index}"]["count"], 1)
+        api = next(req for req in requests.values() if req.host == "m.weibo.cn")
+        self.assertEqual(api.get_header("Cookie"), "SUB=test")
+        self.assertNotIn("Cookie", api.headers)  # urllib only copies these headers on redirects.
+
     def test_sina_strips_device_prefixes_and_wan_counters_and_rss_surfaces_total_failure(self):
         fake_html = """
         <html><head><title>陆虎ING的微博_新浪新闻</title></head><body>

@@ -1,4 +1,4 @@
-"""Artist & multi-platform account registry for WithYUAN (0713 × 十个勤天)."""
+"""Artist & multi-platform account registry for WithYUAN."""
 
 from __future__ import annotations
 
@@ -44,6 +44,7 @@ VALID_PLATFORMS = {
 VALID_ROLES = {
     "本人",
     "工作室",
+    "助理",
     "团体官号",
     "周边/IP",
     "后援/行程",

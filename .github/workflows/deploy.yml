@@ -33,6 +33,7 @@ jobs:
 
       - name: Sync latest updates & build static site
         env:
+          TZ: Asia/Shanghai
           RSSHUB_URLS: ${{ secrets.RSSHUB_URLS }}
           WEIBO_COOKIE: ${{ secrets.WEIBO_COOKIE }}
           PAGES_DATA_URL: https://sunny5250.github.io/WithYUAN/data/site-data.json

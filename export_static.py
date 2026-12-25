@@ -76,6 +76,21 @@ def _select_balanced_feeds(feeds: list[dict]) -> list[dict]:
     return db.select_balanced_feeds(feeds, limit=MAX_EXPORT_FEEDS, min_per_artist=MIN_FEEDS_PER_ARTIST)
 
 
+def _seed_new_artists(remote: dict) -> None:
+    """Keep the first batch for newly added artists if a cloud source is unavailable."""
+    previous = {a["id"] for a in remote.get("artists", []) if isinstance(a, dict) and a.get("id")}
+    missing = set(artists_mod.get_artist_map()) - previous
+    snapshot = DOCS_DATA_DIR / "site-data.json"
+    if not previous or not missing or not snapshot.is_file():
+        return
+    data = json.loads(snapshot.read_text(encoding="utf-8"))
+    db.hydrate_from_site_data({
+        key: [item for item in data.get(key, [])
+              if not item.get("is_manual") and item.get("artist_id") in missing]
+        for key in ("events", "feeds")
+    })
+
+
 def export(
     do_sync: bool = False,
     include_xhs: bool = False,
@@ -100,6 +115,7 @@ def export(
         remote = _fetch_remote_site_data()
         if remote:
             db.hydrate_from_site_data(remote)
+            _seed_new_artists(remote)
         # Re-apply local snapshot so local edits/XHS items always win
         db.import_local_snapshot()
 

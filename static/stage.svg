@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 240" preserveAspectRatio="none" fill="none">
+  <!-- Night sky over an open-air stage -->
+  <defs>
+    <path id="spark" d="M0-7 Q.7-.8 5.5 0 Q.7.8 0 7 Q-.7.8-5.5 0 Q-.7-.8 0-7"/>
+    <g id="note" fill="currentColor" transform="rotate(13)">
+      <ellipse cx="0" cy="0" rx="5.5" ry="3.8" transform="rotate(-18)"/>
+      <path d="M3 0v-18l16-5v18h-2v-12L5-13V0z"/>
+      <ellipse cx="14" cy="-5" rx="5.5" ry="3.8" transform="rotate(-18 14 -5)"/>
+    </g>
+    <g id="lights" stroke-linecap="round" stroke-width="2.5">
+      <path stroke="#8dc8ff" d="M3 4l2 6m19-3-2 6m19-5 2 6M87 0l-2 5m20 6 1 4m20-6 2 5m20-10-1 6m41-4 2 5"/>
+      <path stroke="#ffdd7b" d="M13 12l2 5m40-15 2 6m6 5v5m33-14-1 6m40-7 2 5m21-2-1 6m19-10-2 5m26-4 1 5"/>
+      <path stroke="#fff" d="M8 0l-1 3m27 8 1 3m40-8-1 3m40-8 1 3m48 1 1 3m31 4-1 3"/>
+    </g>
+  </defs>
+  <g fill="#c8e7ff">
+    <circle cx="87" cy="58" r="1.2"/><circle cx="160" cy="90" r="1.4"/><circle cx="223" cy="21" r="1"/><circle cx="251" cy="52" r="1.5"/>
+    <circle cx="307" cy="19" r="1.2"/><circle cx="392" cy="56" r="1.5"/><circle cx="363" cy="79" r="1.2"/><circle cx="412" cy="111" r="1"/>
+    <circle cx="432" cy="32" r="1"/><circle cx="113" cy="130" r="1.5"/><circle cx="197" cy="109" r="1"/><circle cx="345" cy="113" r="1.3"/>
+    <use href="#spark" x="153" y="35"/><use href="#spark" x="231" y="80"/><use href="#spark" x="388" y="132"/>
+  </g>
+  <g stroke="#94c2fb" stroke-width=".9" opacity=".65">
+    <path d="M57 113 164 57M84 104l38-20m280-35 90-46"/>
+    <path d="M152 144q30-48 91-73m97-17q102-5 70 54t-162 75q-125 16-96-39Z" stroke-dasharray="3 6"/>
+  </g>
+  <g fill="#ffe194">
+    <use href="#spark" x="350" y="42"/><use href="#spark" x="164" y="57"/><use href="#spark" x="118" y="144"/>
+    <use href="#spark" transform="translate(216 133) scale(1.5)"/><use href="#spark" transform="translate(437 91) scale(1.4)"/>
+    <use href="#spark" x="320" y="152"/>
+  </g>
+  <use href="#note" color="#b8d9ff" transform="translate(203 72) rotate(-26) scale(.8)"/>
+  <use href="#note" color="#f8d06a" transform="translate(362 119) rotate(12)"/>
+  <g fill="#79b4ff" opacity=".12">
+    <path d="m230 215-117-150 65-20zM353 210 449 35l44 35zM265 210 227 80l-20 14zm38-10 70-127 23 11z"/>
+  </g>
+  <path d="M10 240q139-15 225-53t245-55v108" fill="#325b8b"/>
+  <path d="M62 240q141-102 239-71t179-4v75" fill="#406fa1"/>
+  <path d="M41 240q140-50 226-54t213 19v35" fill="#275082"/>
+  <g stroke="#91bce7" opacity=".62">
+    <path d="M0 224q100-5 216-39t264-30"/>
+    <path d="M0 229q100-5 216-39t264-30"/>
+    <path d="M0 234q100-5 216-39t264-30"/>
+    <path d="M0 239q100-5 216-39t264-30"/>
+    <path d="M0 244q100-5 216-39t264-30"/>
+  </g>
+  <path d="M52 240q150-74 245-43t183-17v60" fill="#19385e"/>
+  <path d="M30 240q155-69 231-33t219-4v37" fill="#102c50"/>
+  <use href="#lights" transform="translate(114 209) rotate(-3) scale(.8)"/>
+  <use href="#lights" transform="translate(286 220) rotate(-8) scale(1.1)"/>
+  <use href="#lights" transform="translate(470 222) scale(-1 1)" opacity=".7"/>
+  <use href="#lights" transform="translate(244 226) scale(-.94 1)" opacity=".8"/>
+  <use href="#lights" transform="translate(417 190) rotate(-12) scale(.8)"/>
+  <g fill="#0b233f">
+    <path d="M80 240q34-13 65-5t58-1q32-5 76 3t89-2q47 2 112-16v21z"/>
+    <circle cx="172" cy="238" r="9"/><circle cx="193" cy="236" r="8"/><circle cx="344" cy="239" r="8"/><circle cx="405" cy="232" r="9"/><circle cx="445" cy="222" r="10"/>
+    <path d="m380 240 10-19-1-7 4 2 2-5 2 1-2 11-5 17m34-9-11-19-3-11 5 6 3-2 1 8 13 14"/>
+  </g>
+</svg>

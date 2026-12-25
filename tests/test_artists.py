@@ -1,4 +1,4 @@
-"""Tests for the 18-entity artist & multi-platform account registry."""
+"""Tests for the artist & multi-platform account registry."""
 
 from __future__ import annotations
 
@@ -34,13 +34,16 @@ EXPECTED_SGQT = {
 }
 VALID_SYNC_MODES = {"cloud_auto", "cookie_optional", "local_browser", "direct_link"}
 VALID_PLATFORMS = {"微博", "小红书", "抖音", "B站", "网易云", "QQ音乐", "猫眼", "大麦", "商城", "新闻", "Instagram"}
-VALID_ROLES = {"本人", "工作室", "团体官号", "周边/IP", "后援/行程", "票务", "音乐", "商城"}
+VALID_ROLES = {"本人", "工作室", "助理", "团体官号", "周边/IP", "后援/行程", "票务", "音乐", "商城"}
 
 
 class TestArtistsRegistry(unittest.TestCase):
-    def test_loads_all_18_verified_entities(self):
+    def test_loads_groups_and_solo_artists(self):
         items = artists.load_artists()
-        self.assertEqual(len(items), 18)
+        self.assertEqual({a["id"] for a in items}, EXPECTED_0713 | EXPECTED_SGQT | {"huangzihongfan", "yushuxin", "tianxiwei", "maoxiaotong"})
+        solo = [a for a in items if a["group"] == "个人艺人"]
+        self.assertEqual([a["name"] for a in solo], ["黄子弘凡", "虞书欣", "田曦薇", "毛晓彤"])
+        self.assertFalse(any(a["is_group"] for a in solo))
 
         g0713 = {a["id"] for a in items if a["group"] == "0713"}
         gsgqt = {a["id"] for a in items if a["group"] == "十个勤天"}

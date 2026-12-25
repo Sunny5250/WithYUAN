@@ -1,7 +1,7 @@
-"""Concurrent, fault-isolated multi-platform fetchers for WithYUAN (0713 × 十个勤天).
+"""Concurrent, fault-isolated multi-platform fetchers for WithYUAN.
 
 Cloud-safe zero-login sources (GitHub Actions & local):
-- 微博 · 新浪移动镜像 (32 live-verified official/personal/studio/merch accounts across all 18 entities)
+- 微博 · 新浪移动镜像
 - 猫眼演出公开搜索接口 (real-time live shows, ticketing status, posters & cross-artist co-appearance merging)
 - 网易云音乐公开接口 (recent single/album releases for all verified artists)
 - Bing / Google 新闻聚合 RSS (targeted at 开票 / 周边预售 / 路演 / 演出 / 活动 with homonym noise filtering)
@@ -81,9 +81,12 @@ def _http_get(url: str, headers: dict | None = None, timeout: int = 10) -> str:
     req_headers = {"User-Agent": UA, "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8"}
     if headers:
         req_headers.update(headers)
+    cookie = req_headers.pop("Cookie", None)
     sem = _host_semaphore(url)
     with sem:
         req = urllib.request.Request(url, headers=req_headers)
+        if cookie:
+            req.add_unredirected_header("Cookie", cookie)
         with urllib.request.urlopen(req, timeout=timeout, context=SSL_CTX) as resp:
             raw = resp.read()
             charset = resp.headers.get_content_charset() or "utf-8"
@@ -403,7 +406,7 @@ def fetch_maoyan_shows(artists: list[dict]) -> tuple[list[dict], list[dict]]:
             t_status = int(p.get("ticketStatus") or 0)
         except Exception:
             t_status = 0
-        sale_status, category, priority = _maoyan_status_info(t_status, event_date)
+        sale_status, category, priority = _maoyan_status_info(t_status, end_date or event_date)
         price_raw = str(p.get("priceRange") or "").strip()
         price_info = f"{price_raw} 元" if price_raw and "元" not in price_raw else price_raw
         detail_url = str(p.get("jumpDetailUrl") or p.get("shareLink") or f"https://show.maoyan.com/qqw#/detail/{perf_id}").strip()
@@ -674,11 +677,9 @@ def fetch_news_rss(artist: dict, roster: list[dict] | None = None, recent_days: 
     return results
 
 
-def fetch_custom_rss(url: str, cookie: str = "", roster: list[dict] | None = None) -> list[dict]:
-    headers = {"User-Agent": UA}
-    if cookie:
-        headers["Cookie"] = cookie
-    raw = _http_get(url, headers=headers, timeout=10)
+def fetch_custom_rss(url: str, *, roster: list[dict] | None = None) -> list[dict]:
+    """Read public subscriptions without sharing platform login credentials."""
+    raw = _http_get(url, timeout=10)
 
     lower_url = url.lower()
     if "xiaohongshu" in lower_url or "xhs" in lower_url:
@@ -724,7 +725,7 @@ def fetch_custom_rss(url: str, cookie: str = "", roster: list[dict] | None = Non
 
 
 def run_sync(include_xhs: bool = False) -> dict:
-    """Execute a concurrent, fault-isolated live sync across enabled sources and 18 entities."""
+    """Execute a concurrent, fault-isolated live sync across enabled sources and artists."""
     t0 = time.time()
     settings = get_settings()
     sources = settings.get("sources", {})
@@ -788,8 +789,7 @@ def run_sync(include_xhs: bool = False) -> dict:
 
         # 5. Custom RSS / RSSHub URLs
         for idx, u in enumerate(settings.get("rsshub_urls") or []):
-            cookie = settings.get("xhs_cookie", "") if ("xiaohongshu" in u.lower() or "xhs" in u.lower()) else weibo_cookie
-            tasks.append((f"custom-rss-{idx}", "feed", ex.submit(fetch_custom_rss, u, cookie, roster)))
+            tasks.append((f"custom-rss-{idx}", "feed", ex.submit(fetch_custom_rss, u, roster=roster)))
 
         for key, kind, fut in tasks:
             try:

@@ -86,6 +86,88 @@ class TestDBUpgrade(unittest.TestCase):
         self.assertEqual(legacy[0]["category"], "周边预售")
         self.assertIn("zhangyuan", legacy[0]["artists"])
 
+    def test_old_parsed_fields_are_corrected_on_read_but_manual_records_are_untouched(self):
+        db.init_db()
+        legacy = {
+            "uid": "ev-legacy",
+            "title": "开票时间是 01月05日，12",
+            "description": "开票时间是 01月05日，12:00！活动时间 10:00-22:00",
+            "event_date": "2027-01-05",
+            "category": "开票",
+            "sale_status": "售票中",
+            "price_info": "00-22 元",
+        }
+        db.hydrate_from_site_data({"events": [legacy, dict(legacy, uid="ev-manual", is_manual=1)]})
+        events = {e["uid"]: e for e in db.list_events()}
+        corrected = db.get_event(events["ev-legacy"]["id"])
+        self.assertEqual(corrected, events["ev-legacy"])
+        self.assertEqual(corrected["price_info"], "")
+        self.assertEqual(corrected["event_time"], "12:00")
+        self.assertEqual(corrected["sale_status"], "开票提醒")
+        self.assertEqual(events["ev-manual"]["price_info"], "00-22 元")
+        self.assertEqual(events["ev-manual"]["sale_status"], "售票中")
+
+    def test_year_end_correction_deduplicates_future_syncs_and_keeps_uid(self):
+        db.init_db()
+        legacy = {
+            "uid": "ev-old-gala", "title": "王铮亮跨年晚会", "category": "演出",
+            "description": "2026再出发，去往2027新的旅程！12月31日19:30",
+            "artist_id": "wangzhengliang", "event_date": "2027-12-31",
+        }
+        db.hydrate_from_site_data({"events": [legacy]})
+        current = dict(legacy, uid="ev-new-gala", event_date="2026-12-31")
+        self.assertFalse(db.upsert_event(current))
+        # Also reproduce an older local database before migration.
+        conn = db.get_conn()
+        conn.execute("UPDATE events SET event_date = '2027-12-31' WHERE uid = 'ev-old-gala'")
+        conn.commit()
+        conn.close()
+        db.init_db()
+        self.assertFalse(db.upsert_event(current))
+        events = db.list_events(artist_id="wangzhengliang")
+        self.assertEqual([(e["uid"], e["event_date"]) for e in events], [("ev-old-gala", "2026-12-31")])
+
+    def test_sort_order_uses_recovered_opening_time(self):
+        db.init_db()
+        common = {"event_date": "2027-01-05", "category": "开票", "priority": 2, "artist_id": "suxing"}
+        db.upsert_event(dict(common, uid="ev-later", title="开票时间是 01月05日，12:00"))
+        db.upsert_event(dict(common, uid="ev-earlier", title="上午开票", event_time="10:00"))
+        events = db.list_events(artist_id="suxing")
+        self.assertEqual([e["event_time"] for e in events], ["10:00", "12:00"])
+
+    def test_multiday_maoyan_event_time_only_comes_from_the_show_listing(self):
+        db.init_db()
+        show = {
+            "uid": "maoyan-519105", "source_platform": "猫眼", "title": "陈楚生跨年演唱会",
+            "artist_id": "chenchusheng", "city": "汕头", "category": "开票",
+            "event_date": "2026-12-31", "end_date": "2027-01-01", "event_time": "13:00",
+            "description": "关联艺人：陈楚生｜时间：2026.12.31 / 2027.01.01｜状态：售票中",
+        }
+        db.hydrate_from_site_data({"events": [show]})
+        event = db.list_events(artist_id="chenchusheng")[0]
+        self.assertEqual(event["event_time"], "")
+        self.assertFalse(db.upsert_event(dict(show, uid="ev-post", source_platform="微博", end_date="")))
+        self.assertEqual(db.get_event(event["id"])["event_time"], "")
+        updated = dict(show, event_time="19:30", description="关联艺人：陈楚生｜时间：2026.12.31 19:30 / 2027.01.01｜状态：售票中")
+        self.assertFalse(db.upsert_event(updated))
+        self.assertEqual(db.get_event(event["id"])["event_time"], "19:30")
+        for changes in ({"event_date": "2026-12-30"}, {"end_date": "2027-01-02"}, {"end_date": ""}):
+            with self.subTest(changes=changes):
+                db.upsert_event(dict(updated, event_time="20:30", description="不同场期", **changes))
+                unchanged = db.get_event(event["id"])
+                self.assertEqual(unchanged["event_time"], "19:30")
+                self.assertEqual(unchanged["description"], updated["description"])
+
+    def test_rescheduled_maoyan_listing_does_not_supply_time_for_old_date(self):
+        db.init_db()
+        show = {
+            "uid": "maoyan-single", "source_platform": "猫眼", "title": "演唱会",
+            "artist_id": "chenchusheng", "event_date": "2027-02-01", "event_time": "",
+        }
+        db.upsert_event(show)
+        db.upsert_event(dict(show, event_date="2027-02-02", event_time="18:00"))
+        self.assertEqual(db.list_events(artist_id="chenchusheng")[0]["event_time"], "")
+
     def test_same_day_different_artists_do_not_collide_and_maoyan_enriches(self):
         db.init_db()
         ev_zy = {

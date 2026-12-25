@@ -21,6 +21,7 @@ CATEGORIES = [
     "路演",
     "演出",
     "活动",
+    "影视",
     "综艺",
     "音乐",
     "直播",
@@ -380,6 +381,16 @@ def init_db() -> None:
     cur.execute("UPDATE events SET priority = 2 WHERE priority = 0 AND category IN ('开票', '周边预售')")
     cur.execute("UPDATE events SET priority = 1 WHERE priority = 0 AND category IN ('路演', '演出', '活动')")
 
+    # Same-day deduplication uses the stored date. Keep the original UID for saved items.
+    year_end = cur.execute(
+        """SELECT * FROM events WHERE is_manual = 0 AND uid LIKE 'ev-%'
+           AND event_date LIKE '%-12-31' AND (description LIKE '%跨年%' OR title LIKE '%跨年%')"""
+    ).fetchall()
+    for row in year_end:
+        date = _decode_event_row(row)["event_date"]
+        if date != row["event_date"]:
+            cur.execute("UPDATE events SET event_date = ? WHERE id = ?", (date, row["id"]))
+
     cur.execute("SELECT value FROM meta WHERE key = 'settings'")
     if cur.fetchone() is None:
         cur.execute(
@@ -495,7 +506,7 @@ def save_settings(new_settings: dict) -> dict:
     if "xhs_selected_artists" in new_settings and isinstance(new_settings["xhs_selected_artists"], list):
         ids = [str(x).strip() for x in new_settings["xhs_selected_artists"] if str(x).strip()]
         if ids:
-            current["xhs_selected_artists"] = ids[:18]
+            current["xhs_selected_artists"] = list(dict.fromkeys(ids))
     if "xhs_max_pages" in new_settings:
         current["xhs_max_pages"] = max(2, min(12, int(new_settings["xhs_max_pages"])))
     if "xhs_cookie" in new_settings:
@@ -555,9 +566,13 @@ def _matches_group_or_artist(item: dict, group: str, artist_id: str) -> bool:
 
 
 def _decode_event_row(r: sqlite3.Row) -> dict:
+    # Keep corrections non-destructive for both existing SQLite files and hydrated Pages data.
+    from parser import repair_event_details
+
     item = dict(r)
     item["artists"] = _parse_artists_list(item.get("artists_json"), item.get("artist_id") or "zhangyuan")
     item["priority"] = int(item.get("priority") or 0)
+    repair_event_details(item)
     return item
 
 
@@ -583,13 +598,14 @@ def list_events(category: str = "", query: str = "", group: str = "", artist_id:
         sql += " AND (title LIKE ? OR venue LIKE ? OR city LIKE ? OR description LIKE ? OR artist_name LIKE ?)"
         q = f"%{query}%"
         params.extend([q, q, q, q, q])
-    sql += " ORDER BY event_date ASC, priority DESC, event_time ASC, id DESC"
     rows = conn.execute(sql, params).fetchall()
     conn.close()
 
     decoded = [_decode_event_row(r) for r in rows]
     if (group and group != "全部") or (artist_id and artist_id != "全部"):
         decoded = [e for e in decoded if _matches_group_or_artist(e, group, artist_id)]
+    # Recovered opening times and corrected dates can differ from the raw SQLite fields.
+    decoded.sort(key=lambda e: (e["event_date"], -e["priority"], e["event_time"] or "", -e["id"]))
     return decoded
 
 
@@ -629,13 +645,26 @@ def _enrich_existing_event(cur: sqlite3.Cursor, existing: sqlite3.Row, ev: dict,
     sale_status = ev["sale_status"] if (is_maoyan and ev.get("sale_status")) else (existing["sale_status"] or ev.get("sale_status", ""))
     venue = existing["venue"] if len(existing["venue"] or "") >= len(ev.get("venue") or "") else ev.get("venue", "")
     event_time = existing["event_time"] or ev.get("event_time", "")
+    description = existing["description"]
+    if existing["source_platform"] == "猫眼":
+        # A time from a related announcement may refer to a ticket sale, not the show.
+        same_listing = is_maoyan and existing["uid"] == ev["uid"]
+        same_dates = (
+            existing["event_date"] == ev.get("event_date")
+            and (existing["end_date"] or "") == (ev.get("end_date") or "")
+        )
+        if existing["end_date"] or (same_listing and not same_dates):
+            event_time = existing["event_time"]
+        if existing["end_date"] and same_listing and same_dates:
+            event_time = ev.get("event_time", event_time)
+            description = ev.get("description") or description
     priority = max(int(existing["priority"] or 0), int(ev.get("priority") or 0))
 
     cur.execute(
         """
         UPDATE events SET
             price_info = ?, ticket_url = ?, action_url = ?, cover_url = ?,
-            sale_status = ?, venue = ?, event_time = ?, priority = ?,
+            sale_status = ?, venue = ?, event_time = ?, description = ?, priority = ?,
             group_name = ?, artists_json = ?
         WHERE id = ?
         """,
@@ -647,6 +676,7 @@ def _enrich_existing_event(cur: sqlite3.Cursor, existing: sqlite3.Row, ev: dict,
             sale_status,
             venue,
             event_time,
+            description,
             priority,
             merged_group,
             json.dumps(merged_artists, ensure_ascii=False),
@@ -1008,6 +1038,8 @@ def select_balanced_feeds(feeds: list[dict], limit: int = 360, min_per_artist: i
 
 def hydrate_from_site_data(payload: dict) -> dict:
     """Hydrate rolling cloud history from an existing site-data.json payload."""
+    from parser import repair_event_details
+
     if not isinstance(payload, dict):
         return {"events": 0, "feeds": 0}
     deleted = get_deleted_uids()
@@ -1017,6 +1049,8 @@ def hydrate_from_site_data(payload: dict) -> dict:
             continue
         if ev["uid"] in deleted:
             continue
+        ev = dict(ev)
+        repair_event_details(ev)
         if upsert_event(ev):
             ev_added += 1
 

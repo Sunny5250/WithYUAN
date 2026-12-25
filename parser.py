@@ -21,7 +21,18 @@ VENUE_RE = re.compile(
     r"([\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z0-9]{1,17}(?:体育场|体育馆|体育中心|大剧院|演艺中心|音乐厅|会展中心|奥体中心|大舞台|Livehouse|LIVEHOUSE|艺术中心|博览中心))"
 )
 
-PRICE_RE = re.compile(r"(\d{2,4}(?:[/、,\-\s~～]+\d{2,4}){1,6})\s*元?")
+_AMOUNT = r"\d{1,5}(?:\.\d{1,2})?"
+_PRICE_LIST = rf"{_AMOUNT}(?:\s*[/、,，\-—~～至]\s*{_AMOUNT}){{0,9}}"
+# A date or opening-hours range often looks like an unlabelled list of prices.
+PRICE_RE = re.compile(
+    rf"(?:(?:票价|售价|票档|价格)\s*[:：]?\s*[¥￥]?|[¥￥])\s*({_PRICE_LIST})(?![\d.:：])"
+    rf"|(?<![\d.:])({_PRICE_LIST})\s*元(?!旦|宵)"
+)
+DATE_OR_HOURS_RE = re.compile(
+    r"(?<!\d)(?:20\d{2}[./-])?\d{1,2}[./-]\d{1,2}(?:-20\d{2}[./-]\d{1,2}[./-]\d{1,2})?(?!\d)"
+    r"|\d{1,2}[:：]\d{2}-\d{1,2}[:：]\d{2}"
+)
+SALE_TIME_RE = re.compile(r"(?:开票时间|预售时间|开售时间|抢票时间|再次开票|正式开票|开启预售|二开时间)[^。！!\n]{0,48}")
 
 MERCH_TERMS = (
     "周边", "呆呆鸟", "BIRDSFRIENDS", "十个勤天店", "十个勤天品宣部", "品宣部",
@@ -201,6 +212,10 @@ def classify_category(text: str) -> str:
     if any(k in t for k in ("新单曲", "新歌", "专辑", "EP", "OST", "主题曲", "守护曲", "片尾曲", "插曲", "音源", "打歌", "MV上线")):
         if not any(k in t for k in ("番外篇", "正片", "播出")):
             return "音乐"
+    if any(k in t for k in ("电视剧", "电影", "网剧", "新剧", "剧集", "追剧日历", "大结局", "上映", "点映", "剧宣")):
+        return "影视"
+    if not any(k in t for k in ("综艺", "节目", "晚会")) and any(k in t for k in ("定档", "开播", "首播", "独播")):
+        return "影视"
     if any(k in t for k in ("综艺", "录制", "播出", "CCTV", "央视", "卫视", "晚会", "春晚", "声生不息", "此生要去的100个地方", "快乐再出发", "快乐老友记", "种地吧", "你好种地少年", "天赐的声音", "歌手")):
         return "综艺"
     if has_merch:
@@ -246,7 +261,7 @@ def extract_date_time(
     ref_year = fallback_year or now.year
     ref_month = fallback_month or now.month
 
-    m = re.search(r"(202[5-9])\s*[年./\-]\s*(\d{1,2})\s*[月./\-]\s*(\d{1,2})\s*日?", text)
+    m = re.search(r"(20\d{2})\s*[年./\-]\s*(\d{1,2})\s*[月./\-]\s*(\d{1,2})\s*日?", text)
     if m:
         y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
         if 1 <= mo <= 12 and 1 <= d <= 31:
@@ -259,7 +274,10 @@ def extract_date_time(
     if m:
         mo, d = int(m.group(1)), int(m.group(2))
         if 1 <= mo <= 12 and 1 <= d <= 31:
-            if ref_month >= 10 and mo <= 4 and not (explicit_years and max(explicit_years) <= ref_year and ref_month < 10):
+            # A New Year's Eve announcement often mentions both the outgoing and incoming year.
+            if (mo, d) == (12, 31) and "跨年" in text and set(explicit_years) == {ref_year, ref_year + 1}:
+                y = ref_year
+            elif ref_month >= 10 and mo <= 4:
                 y = max(explicit_years) if (explicit_years and max(explicit_years) > ref_year) else (ref_year + 1)
             elif explicit_years and min(explicit_years) <= ref_year:
                 y = max(explicit_years) if max(explicit_years) <= ref_year + 1 else ref_year
@@ -284,7 +302,7 @@ def extract_city(text: str) -> str:
     for c in CITIES:
         if c in text:
             return c
-    if any(k in text for k in ("CCTV", "央视", "卫视", "爱奇艺", "芒果TV", "bilibili", "B站", "优酷", "TME", "网易云", "QQ音乐", "全网", "直播", "淘宝", "官方商城")):
+    if any(k in text for k in ("CCTV", "央视", "卫视", "爱奇艺", "芒果TV", "bilibili", "B站", "优酷", "腾讯视频", "TME", "网易云", "QQ音乐", "全网", "直播", "淘宝", "官方商城")):
         return "线上"
     return ""
 
@@ -298,7 +316,7 @@ def extract_venue(text: str) -> str:
         for p in (
             "大麦", "猫眼", "纷玩岛", "秀动", "淘宝", "官方商城",
             "CCTV-3", "央视三套", "江苏卫视", "湖南卫视", "浙江卫视", "芒果TV",
-            "爱奇艺", "bilibili", "QQ音乐", "网易云音乐", "TME",
+            "爱奇艺", "腾讯视频", "优酷", "bilibili", "QQ音乐", "网易云音乐", "TME",
         )
         if p in text
     ]
@@ -335,16 +353,75 @@ def _extract_action_date_time(
 ) -> tuple[str, str]:
     """For ticket/presale posts mentioning both show date and sale date, prefer the sale date."""
     if category in ("开票", "周边预售"):
-        m_trig = re.search(r"(?:开票时间|预售时间|开售时间|抢票时间|再次开票|正式开票|开启预售|二开时间)[^。！!\n]{0,48}", text)
-        if m_trig:
+        sale_date = ""
+        for m_trig in SALE_TIME_RE.finditer(text):
             d, t = extract_date_time(m_trig.group(0), fallback_year=fallback_year, fallback_month=fallback_month)
-            if d:
-                return d, t
+            if d and (not sale_date or d == sale_date):
+                if t:
+                    return d, t
+                sale_date = d
+        if sale_date:
+            return sale_date, ""
     return extract_date_time(text, fallback_year=fallback_year, fallback_month=fallback_month)
 
 
+def extract_price(text: str) -> str:
+    match = PRICE_RE.search(text)
+    return f"{match.group(1) or match.group(2)} 元" if match else ""
+
+
+def _feed_text(title: str, content: str) -> str:
+    # Sina uses the beginning of the post as its title, sometimes cutting a time in half.
+    return content if content.startswith(title) else f"{title}\n{content}".strip()
+
+
+def _ticket_status(text: str) -> str:
+    if "售票中" in text:
+        return "售票中"
+    if SALE_TIME_RE.search(text):
+        return "开票提醒"
+    return "即将开票" if any(k in text for k in ("即将", "将于", "开启", "二开", "再次")) else "售票中"
+
+
+def repair_event_details(event: dict) -> None:
+    """Correct legacy parsed fields without overwriting manual or structured ticket data."""
+    if event.get("is_manual"):
+        return
+    if event.get("source_platform") == "猫眼":
+        # Earlier merges sometimes gave date-only multi-day shows the time of a related post.
+        span = re.search(r"｜时间：([^｜]+)｜", event.get("description") or "")
+        if event.get("end_date") and span and not _extract_time(span.group(1)):
+            event["event_time"] = ""
+        return
+    if not (event.get("uid") or "").startswith("ev-") or (event.get("action_url") or "").startswith("https://show.maoyan.com/qqw"):
+        return
+    text = _feed_text(event.get("title") or "", event.get("description") or "")
+    date = event.get("event_date") or ""
+    if re.fullmatch(r"\d{4}-12-31", date) and "跨年" in text:
+        year = int(date[:4])
+        # Legacy events don't carry a post date. Only backdate an explicit welcome to the incoming year.
+        if re.search(rf"(?<!\d){year - 1}(?!\d)", text) and re.search(rf"(?:去往|迎接|迈向|奔赴)\s*{year}(?!\d)", text):
+            inferred, _ = extract_date_time(text, year - 1, 12)
+            if inferred == f"{year - 1}-12-31":
+                date = event["event_date"] = inferred
+    price = (event.get("price_info") or "").removesuffix(" 元")
+    if re.fullmatch(r"\d{2,4}(?:[-/]\d{2,4}){1,2}", price) and any(
+        price in match.group() for match in DATE_OR_HOURS_RE.finditer(text)
+    ):
+        event["price_info"] = extract_price(text)
+
+    if event.get("category") != "开票" or not SALE_TIME_RE.search(text):
+        return
+    if event.get("sale_status") == "售票中":
+        event["sale_status"] = _ticket_status(text)
+    if not event.get("event_time") and re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+        sale_date, time = _extract_action_date_time(text, "开票", int(date[:4]), int(date[5:7]))
+        if date == sale_date and time:
+            event["event_time"] = time
+
+
 def extract_event_from_feed(feed: dict, artists: list[dict] | None = None) -> dict | None:
-    full_text = f"{feed.get('title', '')} {feed.get('content', '')}".strip()
+    full_text = _feed_text(feed.get("title") or "", feed.get("content") or "")
     default_artist_id = str(feed.get("artist_id") or "").strip()
     if default_artist_id and is_noise_for_artist(full_text, default_artist_id):
         return None
@@ -360,6 +437,7 @@ def extract_event_from_feed(feed: dict, artists: list[dict] | None = None) -> di
     schedule_signals = (
         "演唱会", "巡演", "开票", "二开", "预售", "开售", "上新", "发售", "抢票",
         "音乐节", "嘉年华", "路演", "见面会", "签售", "生日会", "快闪",
+        "开播", "首播", "独播", "上映", "点映", "首映礼", "追剧日历", "大结局",
         "录制", "播出", "上线", "直播", "定档", "审批通过", "官宣", "专场",
         "晚会", "扫楼", "体育场", "体育馆", "体育中心", "CCTV", "卫视", "应援",
     )
@@ -387,8 +465,7 @@ def extract_event_from_feed(feed: dict, artists: list[dict] | None = None) -> di
 
     city = extract_city(full_text)
     venue = extract_venue(full_text)
-    price_m = PRICE_RE.search(full_text)
-    price_info = f"{price_m.group(1)} 元" if price_m else ""
+    price_info = extract_price(full_text)
     title = clean_title(feed.get("title", ""), feed.get("content", ""), category, city, artist_name=artist_name)
 
     ticket_url = ""
@@ -402,7 +479,7 @@ def extract_event_from_feed(feed: dict, artists: list[dict] | None = None) -> di
 
     sale_status = ""
     if category == "开票":
-        sale_status = "即将开票" if any(k in full_text for k in ("即将", "将于", "开启", "二开", "再次")) else "售票中"
+        sale_status = _ticket_status(full_text)
     elif category == "周边预售":
         sale_status = "预售中" if "预售" in full_text else "周边上新"
 

@@ -1,0 +1,184 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const { createContext, Script, runInContext } = require("node:vm");
+
+const scripts = ["calendar", "accounts", "schedule", "feed", "settings", "app"].map((name) => {
+  const filename = join(__dirname, "../static", name + ".js");
+  return new Script(readFileSync(filename, "utf8"), { filename });
+});
+
+// Load the page's classic scripts together without starting DOM bindings or any network requests.
+function frontend(storage = new Map()) {
+  const app = createContext({
+    URL, location: new URL("https://example.github.io/WithYUAN/"),
+    document: { addEventListener() {}, querySelectorAll: () => [] },
+    CSS: { escape: String },
+    localStorage: {
+      getItem: (key) => storage.get(key) ?? null,
+      setItem: (key, value) => storage.set(key, value),
+    },
+  });
+  for (const script of scripts) script.runInContext(app);
+  app.state = runInContext("state", app);
+  app.todayISO = () => "2026-12-26";
+  app.showToast = () => {};
+  return app;
+}
+
+test("search combines aliases, co-appearances, venue and source across filters", () => {
+  const { state, matchesGlobalFilter, formatArtistLabel } = frontend();
+  state.artistMap = new Map([
+    ["zy", { name: "张远", group: "0713" }],
+    ["sx", { name: "苏醒", group: "0713", aliases: ["AllenSu"] }],
+    ["zyuan", { name: "卓沅", group: "十个勤天" }],
+  ]);
+  const event = { artist_id: "zy", artists: ["zy", "sx", "zyuan"], group_name: "跨团", city: "深圳", source_platform: "猫眼" };
+  state.group = "十个勤天";
+  state.artist = "zyuan";
+  state.query = "allensu   深圳 猫眼";
+  assert.equal([event].filter(matchesGlobalFilter).length, 1);
+  assert.equal(formatArtistLabel(event, true), "张远 · 苏醒 · 卓沅");
+  state.query += " 广州";
+  assert.equal(matchesGlobalFilter(event), false);
+});
+
+test("a group credited alongside individual members is searchable and can be starred", () => {
+  const { state, matchesGlobalFilter } = frontend();
+  const event = { artist_id: "sgqt", artists: ["ligengyun", "zhaoyibo"], group_name: "十个勤天" };
+  state.artist = "sgqt";
+  assert.ok(matchesGlobalFilter(event));
+  state.artist = "全部";
+  state.starredOnly = true;
+  state.starred = new Set(["sgqt"]);
+  assert.ok(matchesGlobalFilter(event));
+  state.starred.clear();
+  assert.ok(!matchesGlobalFilter(event));
+});
+
+test("changing the global filter resets dates, pagination and highlights, retaining view choices", () => {
+  const { state, updateFilters } = frontend();
+  Object.assign(state, { selectedDate: "2027-01-01", scheduleDate: "2026-12-31", feedLimit: 54, focusIndex: 3, category: "综艺" });
+  updateFilters({ query: "跨年" });
+  assert.equal(state.query, "跨年");
+  assert.equal(state.category, "综艺");
+  assert.equal(state.selectedDate, "");
+  assert.equal(state.scheduleDate, "");
+  assert.equal(state.focusIndex, 0);
+  assert.equal(state.feedLimit, 18);
+});
+
+test("a Maoyan performance date is distinct from an actual sale date", () => {
+  const { eventCategory, eventAction } = frontend();
+  const event = { source_platform: "猫眼", category: "开票", event_date: "2026-12-26", action_url: "https://show.maoyan.com/detail/12" };
+  assert.equal(eventCategory(event), "演出");
+  assert.equal(eventCategory({ ...event, source_platform: "微博" }), "开票");
+  assert.equal(eventAction({ ...event, sale_status: "售票中" }).label, "去购票");
+  for (const sale_status of ["即将开票", "缺货登记", ""]) {
+    assert.equal(eventAction({ ...event, sale_status }).label, "查看票务");
+  }
+  assert.equal(eventAction({ ...event, event_date: "2026-12-25" }), null);
+  assert.ok(eventAction({ ...event, event_date: "2026-12-25", end_date: "2026-12-26" }));
+});
+
+test("spotlight prioritizes featured events, recognizes ongoing dates and stays out of search and saved lists", () => {
+  const { state, spotlight } = frontend();
+  const agenda = [
+    { title: "开票公告", event_date: "2026-12-27", priority: 2 },
+    { title: "跨日音乐节", event_date: "2026-12-25", end_date: "2026-12-26", priority: 1, is_featured: 1 },
+  ];
+  assert.match(spotlight(agenda), /跨日音乐节/);
+  assert.match(spotlight(agenda), /进行中/);
+  state.focusIndex = 1;
+  assert.match(spotlight(agenda), /开票公告/);
+  state.query = "开票";
+  assert.equal(spotlight(agenda), "");
+  state.query = "";
+  state.timeRange = "saved";
+  assert.equal(spotlight(agenda), "");
+});
+
+test("source links are not promoted to purchase buttons and unusable destinations are omitted", () => {
+  const { eventAction, safeUrl } = frontend();
+  const url = "https://weibo.com/post/12";
+  const event = { event_date: "2026-12-28", category: "周边预售", source_url: url };
+  assert.equal(eventAction(event), null);
+  assert.equal(eventAction({ ...event, action_url: url }).label, "查看原文");
+  assert.equal(eventAction({ ...event, action_url: "https://shop.example.org/item/1" }).label, "查看预售");
+  for (const invalid of ["", "#", "https://", "javascript:void(0)"]) {
+    assert.equal(safeUrl(invalid), "");
+    assert.equal(eventAction({ ...event, ticket_url: invalid, action_url: invalid }), null);
+    assert.equal(eventAction({ ...event, ticket_url: invalid, action_url: url }).label, "查看原文");
+  }
+});
+
+test("account search is entry-specific and profiles exclude platform search links", () => {
+  const { state, accountLink } = frontend();
+  const artist = { id: "zy", name: "张远", group: "0713" };
+  const account = { platform: "微博", name: "张远工作室", role: "工作室", url: "https://weibo.com/u/42" };
+  state.query = "张远 工作室";
+  assert.ok(accountLink(artist, account));
+  assert.equal(accountLink(artist, { ...account, name: "张远Bird", role: "本人" }), "");
+  state.query = "";
+  state.profileOnly = true;
+  assert.ok(accountLink(artist, account));
+  for (const url of ["https://search.damai.cn/search.htm", "https://show.maoyan.com/qqw#/search?k=1",
+    "https://www.xiaohongshu.com/search_result?keyword=1", "#"]) {
+    assert.equal(accountLink(artist, { ...account, url, is_verified_profile: true }), "");
+  }
+});
+
+test("post preview removes duplicated title text and renders only usable media and actions", () => {
+  const { feedImages, feedCard } = frontend();
+  const image = "https://images.example.org/photo.jpg";
+  const feed = { id: 42, title: "近况", content: "近况" + "🎤".repeat(120), images: [image, "#", image], platform: "微博" };
+  assert.deepEqual([...feedImages(feed)], [image]);
+  const card = feedCard({ feed });
+  assert.equal(card.match(/近况/g).length, 1);
+  assert.match(card, /展开全文/);
+  assert.match(card, /转日程/);
+  assert.doesNotMatch(card, /href=/);
+  const linked = feedCard({ feed, event: { id: 123 } });
+  assert.match(linked, /查看日程/);
+  assert.doesNotMatch(linked, /转日程/);
+});
+
+test("bookmarks persist by UID across re-indexing and failed writes leave the prior state intact", () => {
+  const storage = new Map();
+  const app = frontend(storage);
+  app.state.events = [{ id: 1, uid: "festival" }];
+  app.toggleBookmark("1");
+  const reloaded = frontend(storage);
+  const event = { id: 62, uid: "festival" };
+  reloaded.state.events = [event];
+  assert.ok(reloaded.isSaved(event));
+  reloaded.localStorage.setItem = () => { throw new Error("storage unavailable"); };
+  reloaded.toggleBookmark("62");
+  assert.ok(reloaded.isSaved(event));
+  assert.ok(!reloaded.isSaved({ id: 1, uid: "different" }));
+});
+
+test("Pages reads the project-relative snapshot once and searching stays offline", async () => {
+  const app = frontend();
+  app.render = () => {};
+  const calls = [];
+  app.fetch = async (url) => {
+    calls.push(url);
+    return { ok: true, json: () => ({ feeds: [], events: [], artists: [] }) };
+  };
+  await app.readData();
+  app.state.loaded = true;
+  app.updateFilters({ query: "新歌" });
+  app.updateFilters({ query: "新歌 上线" });
+  assert.deepEqual(calls, ["./data/site-data.json"]);
+});
+
+test("temporary local API failures never redirect saved changes to the browser", async () => {
+  const app = frontend();
+  app.state.isStatic = false;
+  app.state.loaded = true;
+  app.fetch = async () => ({ ok: false, status: 500 });
+  await assert.rejects(app.readData());
+  assert.equal(app.state.isStatic, false);
+});

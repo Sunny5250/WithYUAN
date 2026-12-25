@@ -50,11 +50,11 @@ def _redact_settings(cfg: dict) -> dict:
     return clean
 
 
-def _build_ics(events: list[dict], cal_name: str = "WithYUAN · 0713 × 十个勤天行程") -> str:
+def _build_ics(events: list[dict], cal_name: str = "WithYUAN 日程") -> str:
     lines = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
-        "PRODID:-//WithYUAN//0713 x SGQT Schedule//CN",
+        "PRODID:-//WithYUAN//Schedule//CN",
         "CALSCALE:GREGORIAN",
         f"X-WR-CALNAME:{_ics_escape(cal_name)}",
     ]
