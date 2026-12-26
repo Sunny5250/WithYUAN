@@ -190,6 +190,23 @@ class TestMultiArtistParser(unittest.TestCase):
         self.assertEqual(event["event_time"], "12:00")
         self.assertEqual(event["sale_status"], "开票提醒")
 
+    def test_tickets_have_their_own_clock_even_in_mixed_announcements(self):
+        for text, expected in (
+            ("演出时间1月30日19:00，开票时间1月5日12:00", ("开票", "2027-01-05", "12:00", "开票提醒")),
+            ("演出时间1月30日19:00，开票时间待定", ("演出", "2027-01-30", "19:00", "即将开票")),
+            ("1月30日巡演，1月6日下午2点30分补票", ("开票", "2027-01-06", "14:30", "补票")),
+            ("1月30日晚演唱会，1月7日晚8点二次开票", ("开票", "2027-01-07", "20:00", "二次开票")),
+            ("1月30日19:00演出延期至2月5日20:00", ("演出", "2027-02-05", "20:00", "已改期")),
+            ("1月30日演出因故延期", ("演出", "2027-01-30", "", "已延期")),
+            ("1月30日演唱会已取消", ("演出", "2027-01-30", "", "已取消")),
+            ("1月30日演唱会不支持取消订单", ("演出", "2027-01-30", "", "")),
+        ):
+            with self.subTest(text=text):
+                result = parser.extract_event_from_feed({
+                    "content": text, "artist_id": "zhangyuan", "published_at": "2026-12-23 09:40",
+                })
+                self.assertEqual(tuple(result[k] for k in ("category", "event_date", "event_time", "sale_status")), expected)
+
     def test_dates_and_opening_hours_are_not_prices(self):
         for text in ("2026-12-14 上线", "2026.12.30-2027.01.01 10:00-22:00", "12/12 南昌站"):
             with self.subTest(text=text):

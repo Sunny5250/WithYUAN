@@ -32,7 +32,18 @@ DATE_OR_HOURS_RE = re.compile(
     r"(?<!\d)(?:20\d{2}[./-])?\d{1,2}[./-]\d{1,2}(?:-20\d{2}[./-]\d{1,2}[./-]\d{1,2})?(?!\d)"
     r"|\d{1,2}[:：]\d{2}-\d{1,2}[:：]\d{2}"
 )
-SALE_TIME_RE = re.compile(r"(?:开票时间|预售时间|开售时间|抢票时间|再次开票|正式开票|开启预售|二开时间)[^。！!\n]{0,48}")
+_DROP = r"(?:开票|开售|预售|二开|补票|加票|抢票|放票|优先购|抢先购)"
+_WHEN = (r"(?<!\d)(?:20\d{2}\s*[年./-]\s*)?\d{1,2}\s*[月/.-]\s*\d{1,2}(?:日|号)?"
+         r"(?:[（(]?(?:周|星期)[一二三四五六日天][）)]?)?"
+         r"(?:[\s,，、]*(?:上午|下午|晚上|中午|晚)?\s*\d{1,2}(?:[:：]\d{2}|点(?:\d{1,2}分?)?))?")
+# Bind only clocks that actually belong to a sale. An unrelated show date
+# elsewhere in a post must never start a countdown.
+SALE_TIME_RE = re.compile(
+    rf"{_DROP}(?:时间|时刻)?[：:\s]*(?:将于|定于|为|是|于|调整至|改为)?\s*{_WHEN}"
+    rf"|{_WHEN}[\s，,]*(?:(?:大麦(?:APP)?|猫眼|将|将于|正式|开启|二次|再次|第二轮|同步|准时|全面|首轮|火热|限时)\s*){{0,4}}{_DROP}"
+    r"(?!时间|时刻|将于|定于|待定|日期|安排|另行|调整|延期|通知|公告|计划|[：:]|\s*\d{1,2}月)"
+)
+RESCHEDULE_RE = re.compile(rf"(?:改期|延期|推迟|调整|变更)(?:至|到|为)\s*[：:]?\s*({_WHEN})")
 
 MERCH_TERMS = (
     "周边", "呆呆鸟", "BIRDSFRIENDS", "十个勤天店", "十个勤天品宣部", "品宣部",
@@ -42,7 +53,7 @@ MERCH_TERMS = (
 
 PRESALE_TERMS = ("预售", "开售", "上新", "发售", "开抢", "限量", "限时", "补货", "抽签")
 
-TICKET_TERMS = ("开票", "二开", "抢票", "售票", "大麦", "猫眼", "纷玩岛", "票星球", "秀动")
+TICKET_TERMS = ("开票", "二开", "抢票", "售票", "补票", "加票", "放票", "大麦", "猫眼", "纷玩岛", "票星球", "秀动")
 
 LUHU_HARD_NOISE = (
     "路虎", "揽胜", "发现运动", "发现神行", "越野车", "suv", "捷豹", "车型",
@@ -188,18 +199,18 @@ def match_artists(
 
 
 def classify_category(text: str) -> str:
-    t = text or ""
+    t = (text or "").replace("微博演出", "")
     has_merch = any(k in t for k in MERCH_TERMS)
     has_presale = any(k in t for k in PRESALE_TERMS)
-    has_ticket = any(k in t for k in TICKET_TERMS)
+    has_ticket = any(k in t for k in TICKET_TERMS) or any(k in t for k in ("演唱会", "演出", "音乐节", "巡演", "门票"))
 
     if has_merch and (has_presale or any(k in t for k in ("周边", "呆呆鸟", "盲盒", "小卡", "玩偶", "文创", "十个勤天店", "官方商城", "周边礼盒"))):
         return "周边预售"
-    if has_ticket and any(k in t for k in ("开票", "二开", "抢票", "售票", "预售", "开售")):
+    if has_ticket and any(k in t for k in ("开票", "二开", "抢票", "售票", "预售", "开售", "补票", "加票", "放票", "优先购", "抢先购")):
         return "开票"
     if any(k in t for k in ("路演", "见面会", "签售", "映后见面", "主创见面", "首映礼", "粉丝见面")):
         return "路演"
-    if any(k in t for k in ("演唱会", "巡演", "音乐节", "演艺", "歌友会", "巡回", "专场", "体育场", "体育馆", "音乐嘉年华", "跨年晚会", "跨年演唱会", "Livehouse", "LIVEHOUSE")):
+    if any(k in t for k in ("演唱会", "演出", "巡演", "音乐节", "演艺", "歌友会", "巡回", "专场", "体育场", "体育馆", "音乐嘉年华", "跨年晚会", "跨年演唱会", "Livehouse", "LIVEHOUSE")):
         return "演出"
     if any(k in t for k in ("快闪", "线下活动", "生日会", "盛典", "红毯", "发布会", "站台", "打卡活动", "助农", "公益活动", "开业", "音乐会")):
         return "活动"
@@ -270,7 +281,7 @@ def extract_date_time(
     # Check if text contains an explicit campaign/tour year like '2026荒芜之境'
     explicit_years = [int(y) for y in re.findall(r"(?<!\d)(202[5-9])(?!\d)", text)]
 
-    m = re.search(r"(?<!\d)(\d{1,2})\s*[月/]\s*(\d{1,2})\s*日?(?!\d)", text)
+    m = re.search(r"(?<!\d)(\d{1,2})\s*[月/]\s*(\d{1,2})\s*(?:日|号)?(?!\d)", text)
     if m:
         mo, d = int(m.group(1)), int(m.group(2))
         if 1 <= mo <= 12 and 1 <= d <= 31:
@@ -289,12 +300,12 @@ def extract_date_time(
 
 
 def _extract_time(text: str) -> str:
-    m = re.search(r"(?<!\d)([01]?\d|2[0-3])\s*[:：]\s*([0-5]\d)(?!\d)", text)
+    m = re.search(r"(?<!\d)(上午|下午|中午|晚上|晚)?\s*([01]?\d|2[0-3])(?:\s*[:：]\s*([0-5]\d)(?!\d)|点(?:([0-5]?\d)分?)?)", text)
     if m:
-        return f"{int(m.group(1)):02d}:{m.group(2)}"
-    m = re.search(r"(?<!\d)([01]?\d|2[0-3])点(?:([0-5]\d)分?)?", text)
-    if m:
-        return f"{int(m.group(1)):02d}:{m.group(2) or '00'}"
+        hour = int(m[2])
+        if 1 <= hour < 12 and (m[1] in ("下午", "晚上", "晚") or (m[1] == "中午" and hour <= 2)):
+            hour += 12
+        return f"{hour:02d}:{int(m[3] or m[4] or 0):02d}"
     return ""
 
 
@@ -352,10 +363,14 @@ def _extract_action_date_time(
     fallback_month: int | None,
 ) -> tuple[str, str]:
     """For ticket/presale posts mentioning both show date and sale date, prefer the sale date."""
+    moved = RESCHEDULE_RE.search(text)
+    if moved and category != "周边预售":
+        return extract_date_time(moved[1], fallback_year, fallback_month)
     if category in ("开票", "周边预售"):
         sale_date = ""
         for m_trig in SALE_TIME_RE.finditer(text):
-            d, t = extract_date_time(m_trig.group(0), fallback_year=fallback_year, fallback_month=fallback_month)
+            value = re.sub(r"(?<![\d.-])(\d{1,2})[.-](\d{1,2})(?![.\d-])", r"\1月\2日", m_trig.group(0))
+            d, t = extract_date_time(value, fallback_year=fallback_year, fallback_month=fallback_month)
             if d and (not sale_date or d == sale_date):
                 if t:
                     return d, t
@@ -376,11 +391,26 @@ def _feed_text(title: str, content: str) -> str:
 
 
 def _ticket_status(text: str) -> str:
+    if any(term in text for term in ("二开", "二次开票", "再次开票", "第二轮开票", "再次开售", "二次开售")):
+        return "二次开票"
+    if any(term in text for term in ("补票", "加票", "再次放票", "余票释放")):
+        return "补票"
     if "售票中" in text:
         return "售票中"
     if SALE_TIME_RE.search(text):
         return "开票提醒"
-    return "即将开票" if any(k in text for k in ("即将", "将于", "开启", "二开", "再次")) else "售票中"
+    return "即将开票" if any(k in text for k in ("即将", "将于", "开启", "待定")) else "票务信息"
+
+
+def _notice_status(text: str) -> str:
+    subject = r"(?:本场|本站|演出|演唱会|活动|音乐节|见面会|巡演|开票)"
+    if re.search(subject + r"(?:现已|已|将|正式|宣布|决定|遗憾|因故)?取消|取消(?:本场|本站)(?:演出|活动)|取消公告", text):
+        return "已取消"
+    if RESCHEDULE_RE.search(text):
+        return "已改期"
+    if re.search(subject + r"(?:确定|宣布|将|已|因故)?(?:延期|推迟)|延期公告", text):
+        return "已延期"
+    return ""
 
 
 def repair_event_details(event: dict) -> None:
@@ -435,13 +465,14 @@ def extract_event_from_feed(feed: dict, artists: list[dict] | None = None) -> di
         return None
 
     schedule_signals = (
-        "演唱会", "巡演", "开票", "二开", "预售", "开售", "上新", "发售", "抢票",
+        "演唱会", "演出", "巡演", "开票", "二开", "补票", "加票", "放票", "预售", "开售", "上新", "发售", "抢票",
         "音乐节", "嘉年华", "路演", "见面会", "签售", "生日会", "快闪",
         "开播", "首播", "独播", "上映", "点映", "首映礼", "追剧日历", "大结局",
         "录制", "播出", "上线", "直播", "定档", "审批通过", "官宣", "专场",
         "晚会", "扫楼", "体育场", "体育馆", "体育中心", "CCTV", "卫视", "应援",
     )
-    if not any(sig in full_text for sig in schedule_signals):
+    schedule_text = full_text.replace("微博演出", "")
+    if not any(sig in schedule_text for sig in schedule_signals):
         return None
 
     pub = feed.get("published_at", "")
@@ -453,6 +484,14 @@ def extract_event_from_feed(feed: dict, artists: list[dict] | None = None) -> di
         ref_month = int(m_pub.group(2))
 
     category = classify_category(full_text)
+    ticket_notice = category == "开票"
+    if ticket_notice and not SALE_TIME_RE.search(full_text):
+        # A post can say "演出时间 1月30日19:00，开票时间待定".
+        # In that case only the show has a known date.
+        if any(word in full_text for word in ("演出", "演唱会", "巡演", "音乐节", "体育场", "体育馆")):
+            category = "演出"
+        elif not any(word in full_text for word in ("今天", "今日", "今晚")):
+            return None
     event_date, event_time = _extract_action_date_time(
         full_text, category, fallback_year=ref_year, fallback_month=ref_month
     )
@@ -478,11 +517,12 @@ def extract_event_from_feed(feed: dict, artists: list[dict] | None = None) -> di
         action_url = ticket_url
 
     sale_status = ""
-    if category == "开票":
+    if ticket_notice:
         sale_status = _ticket_status(full_text)
     elif category == "周边预售":
         sale_status = "预售中" if "预售" in full_text else "周边上新"
 
+    sale_status = _notice_status(full_text) or sale_status
     priority = compute_priority(category, full_text, sale_status)
 
     return {

@@ -1,0 +1,24 @@
+.calendar-dialog.modal { width: min(436px, 100% - 28px); background: var(--surface, #fff); color: var(--ink); }
+.calendar-dialog .modal-header { background: var(--surface, #fff); }
+.calendar-body { display: grid; gap: 16px; padding: 8px 24px 24px; }
+.calendar-summary { display: grid; gap: 6px; overflow-wrap: anywhere; }
+.calendar-summary strong { font-size: 17px; line-height: 1.45; }
+.calendar-summary span, .calendar-hint { color: var(--muted); font-size: 13px; line-height: 1.6; margin: 0; }
+.calendar-scope { display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px; }
+.calendar-body .field, .calendar-body .field :is(input, select) { min-width: 0; }
+.calendar-body .field :is(input, select) { background: var(--surface, #fff); color: var(--ink); }
+.calendar-alarm { border: 0; margin: 0; padding: 0; min-width: 0; }
+.calendar-alarm legend { font-size: 14px; padding: 0; margin-bottom: 8px; }
+.calendar-alarm div { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.calendar-alarm label { position: relative; }
+.calendar-alarm input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.calendar-alarm span { display: grid; place-items: center; min-height: 40px; font-size: 14px; border: 1px solid var(--line); border-radius: 9px; }
+.calendar-alarm input:checked + span { background: var(--pale); color: var(--blue); border-color: currentColor; font-weight: 600; }
+.calendar-alarm input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
+.calendar-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.calendar-body :is(.btn-primary,.btn-ghost) { min-height: 44px; padding-inline: 6px; }
+@media (max-width: 400px) {
+  .calendar-body { padding: 8px 16px 20px; }
+  .calendar-dialog .modal-header { padding-left: 16px; }
+  .calendar-alarm span, .calendar-body :is(.btn-primary,.btn-ghost) { font-size: 13px; }
+}

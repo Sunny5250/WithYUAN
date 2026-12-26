@@ -125,3 +125,66 @@ test("ICS keeps Unicode intact, folds lines by byte length and escapes user text
   assert.ok(unfolded.includes("DESCRIPTION:A\\,B\\;C\\\\D\\n下一行\\nEND:VEVENT"));
   assert.ok(unfolded.endsWith("END:VCALENDAR\r\n"));
 });
+
+test("downloads use explicit alarm preferences, skip missing times and cancelled dates, and collapse shared UIDs", async () => {
+  const { context, downloads } = calendar();
+  const confirmed = { ...events[1], uid: "a", calendar_uid: "merged", calendar_sequence: 4 };
+  const cancelled = { ...events[1], uid: "b", sale_status: "已取消" };
+  for (const minutes of [0, 10, 60, 1440]) {
+    context.downloadICS([confirmed, { ...confirmed, uid: "c" }, cancelled, events[0]], "example.ics", minutes);
+    const text = await downloads.at(-1).href.text();
+    assert.equal(text.match(/BEGIN:VEVENT/g).length, 3);
+    assert.equal((text.match(/BEGIN:VALARM/g) || []).length, minutes ? 1 : 0);
+    assert.match(text, /UID:merged@withyuan/);
+    assert.match(text, /SEQUENCE:4/);
+    assert.match(text, /STATUS:CANCELLED/);
+    if (minutes) assert.ok(text.includes("TRIGGER:" + ({ 10: "-PT10M", 60: "-PT1H", 1440: "-P1D" })[minutes]));
+  }
+});
+
+test("subscription URLs stay under the Pages site and sale reminders never borrow the performance time", () => {
+  const { state, context, notices } = calendar();
+  const script = new Script(readFileSync(join(__dirname, "../static/subscriptions.js"), "utf8"));
+  Object.assign(context, { URL, location: new URL("https://sunny5250.github.io/WithYUAN/?q=private#calendar") });
+  script.runInNewContext(context);
+  state.isStatic = true;
+  assert.equal(context.subscriptionURL("group-sgqt", true, 60),
+    "https://sunny5250.github.io/WithYUAN/calendars/group-sgqt-tickets-60.ics");
+  assert.equal(context.subscriptionURL("all", false, 0),
+    "https://sunny5250.github.io/WithYUAN/calendars/all.ics");
+  state.events = [{ ...events[1], uid: "concert" }];
+  context.openReminder(2, "sale");
+  assert.match(notices[0], /开票时间待公布/);
+  state.events[0].sale_at = "2026-12-26 11:30";
+  let exported;
+  context.downloadICS = rows => { exported = rows[0]; };
+  context.openReminder(2, "sale");
+  assert.equal(exported.event_date, "2026-12-26");
+  assert.equal(exported.event_time, "11:30");
+  assert.equal(exported.uid, "concert-sale");
+  assert.equal(state.events[0].event_time, "19:30");
+});
+
+test("an untimed hashtag repost keeps the unique show, source link and bookmark across event ordering", () => {
+  const { context, state } = calendar();
+  new Script(readFileSync(join(__dirname, "../static/schedule.js"), "utf8")).runInNewContext(context);
+  context.artistIds = row => row.artists || [row.artist_id];
+  const show = { uid: "maoyan-524909", title: "WTCC-PX网球音乐嘉年华", artist_id: "luhu", city: "深圳",
+    event_date: "2026-12-26", end_date: "2026-12-27", category: "演出", source_platform: "猫眼" };
+  const repost = { uid: "ev-notice", artist_id: "luhu", description: "今晚见 #WTCC-PX网球音乐嘉年华#",
+    category: "演出", event_date: show.event_date, source_platform: "微博", source_url: "https://weibo.com/post" };
+  state.saved = new Set([repost.uid]);
+  for (const input of [[show, repost], [repost, show]]) {
+    const rows = context.groupAnnouncements(input);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].uid, show.uid);
+    assert.equal(rows[0].related[0].source_url, repost.source_url);
+    assert.ok(context.isSaved(rows[0]));
+    assert.equal(show.related, undefined);
+  }
+  for (const conflict of [{ city: "杭州" }, { event_time: "18:00" }, { artist_id: "b" },
+    { description: "#音乐嘉年华#" }, { category: "开票" }, { is_manual: 1 }]) {
+    assert.equal(context.groupAnnouncements([{ ...repost, ...conflict }, show]).length, 2);
+  }
+  assert.equal(context.groupAnnouncements([show, repost, { ...show, uid: "second", event_time: "20:00" }]).length, 3);
+});

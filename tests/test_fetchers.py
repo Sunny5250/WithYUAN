@@ -12,6 +12,7 @@ from unittest import mock
 
 import db
 import fetchers
+import music_catalog
 
 
 class TestMultiSourceFetchers(unittest.TestCase):
@@ -85,6 +86,7 @@ class TestMultiSourceFetchers(unittest.TestCase):
         old_ms = int((datetime.now() - timedelta(days=400)).timestamp() * 1000)
         payload = {
             "code": 200,
+            "artist": {"id": 10695, "name": "张远"},
             "hotAlbums": [
                 {
                     "id": 98765,
@@ -111,6 +113,56 @@ class TestMultiSourceFetchers(unittest.TestCase):
         self.assertEqual(items[0]["category"], "音乐")
         self.assertEqual(items[0]["artist_id"], "zhangyuan")
         self.assertEqual(items[0]["cover_url"], "https://p1.music.126.net/cover.jpg")
+
+    def test_catalog_filters_unknown_owners_and_uncredited_albums(self):
+        artist = {"id": "zhangyuan", "name": "张远", "group": "0713", "netease_artist_id": "10695"}
+        album = {"id": 123, "name": "其他艺人作品", "publishTime": 1789000000000, "artists": [{"id": 900}]}
+        for owner in ({"name": "张远", "id": 999}, {"name": "同名误配", "id": 10695}, {}):
+            with self.assertRaises(ValueError):
+                music_catalog.netease_works(artist, {"artist": owner, "hotAlbums": [album]})
+        data = {"artist": {"name": "张远", "id": 10695}, "hotAlbums": [album]}
+        self.assertEqual(music_catalog.netease_works(artist, data), [])
+
+    def test_apple_backup_is_identity_checked_and_cache_not_counted_as_live(self):
+        artist = {"id": "zhangyuan", "name": "张远", "group": "0713", "apple_music_id": "100",
+                  "netease_artist_id": "10695"}
+        other = dict(artist, id="luhu", name="陆虎", apple_music_id="200", netease_artist_id="3793")
+        data = {"results": [
+            {"wrapperType": "artist", "artistId": 100, "artistName": "张远"},
+            {"wrapperType": "collection", "artistId": 100, "collectionId": 345,
+             "collectionName": "第一张 - Single", "releaseDate": datetime.now().date().isoformat(),
+             "previewUrl": "https://example.invalid/preview"},
+            {"wrapperType": "artist", "artistId": 200, "artistName": "陆虎同名"},
+            {"wrapperType": "collection", "artistId": 200, "collectionId": 999,
+             "collectionName": "错配", "releaseDate": datetime.now().date().isoformat()},
+        ]}
+        report = {"ncm-zhangyuan": {"ok": False}, "ncm-luhu": {"ok": False}}
+        feeds = []
+        with mock.patch.object(fetchers, "_http_get", return_value=json.dumps(data)) as request:
+            fetchers._music_fallback([artist, other], report, feeds)
+        self.assertEqual(request.call_count, 1)
+        self.assertIn("lookup?id=100,200", request.call_args.args[0])
+        self.assertEqual(len(feeds), 1)
+        self.assertEqual(feeds[0]["platform"], "Apple Music")
+        self.assertNotIn("preview", str(feeds))
+        self.assertEqual(report["apple-zhangyuan"], {"ok": True, "count": 1})
+        self.assertFalse(report["ncm-zhangyuan"]["ok"])
+        self.assertEqual(report["ncm-zhangyuan"]["status"], "fallback")
+        self.assertFalse(report["apple-luhu"]["ok"])
+        self.assertEqual(report["ncm-luhu"]["status"], "cached")
+
+    def test_maoyan_open_listing_stock_and_show_dates_are_distinct(self):
+        artist = {"id": "yushuxin", "name": "虞书欣", "group": "个人艺人"}
+        show = {"categoryId": 1, "name": "虞书欣广州演唱会", "showTimeRange": "2029.01.09 19:30"}
+        payload = {"data": {"performanceVOList": [
+            dict(show, performanceId=1, ticketStatus=1),
+            dict(show, performanceId=2, ticketStatus=2, stockOut=True, stockOutRegister=1),
+            dict(show, performanceId=3, ticketStatus=2, stockOut=True, stockOutRegister=0),
+        ]}}
+        with mock.patch.object(fetchers, "_http_get", return_value=json.dumps(payload)):
+            events, _ = fetchers.fetch_maoyan_shows([artist])
+        self.assertEqual([e["sale_status"] for e in events], ["即将开票", "缺货登记", "已售罄"])
+        self.assertTrue(all(e["category"] == "演出" and e["event_time"] == "19:30" for e in events))
 
     def test_news_rss_drops_luhu_car_noise_and_keeps_real_news(self):
         pub_now = datetime.now().strftime("%a, %d %b %Y %H:%M:%S +0800")

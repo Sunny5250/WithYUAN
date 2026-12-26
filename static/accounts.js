@@ -65,7 +65,7 @@ function renderAccounts() {
         <div class="artist-account-head">
           <div class="artist-account-name-wrap">
             ${starButton(artist)}
-            <h3 class="artist-account-name">${esc(artist.name)}</h3>
+            <h3 class="artist-account-name">${profileButton(artist)}</h3>
           </div>
           <div class="artist-account-links">
             <button class="text-link" data-jump-artist-view="schedule" data-jump-artist-id="${esc(artist.id)}" aria-label="${esc(artist.name)}的日程">日程</button>

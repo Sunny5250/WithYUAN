@@ -30,19 +30,37 @@ function icsFold(line) {
   return result;
 }
 
-function downloadICS(events, filename = "WithYUAN-Schedule.ics") {
-  const items = events.filter((ev) => validCalendarDate(ev.event_date));
+const ICS_ALARMS = { 10: "-PT10M", 60: "-PT1H", 1440: "-P1D" };
+
+function icsTimed(ev) {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(ev.event_time);
+}
+
+function canRemind(ev) {
+  return icsTimed(ev) && !["已取消", "取消", "已停办", "延期", "已延期"].includes(ev.sale_status);
+}
+
+function downloadICS(events, filename = "WithYUAN-Schedule.ics", reminder = null) {
+  const unique = new Map();
+  for (const ev of events) {
+    if (validCalendarDate(ev.event_date)) unique.set(ev.calendar_uid || ev.uid || ev.id, ev);
+  }
+  const items = [...unique.values()];
   if (!items.length) return showToast("没有可导出的日程");
+  if (reminder === null && typeof openExportDialog === "function") return openExportDialog(items, filename);
 
   const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
   const lines = [
     "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//WithYUAN//Schedule//CN",
-    "CALSCALE:GREGORIAN", "X-WR-CALNAME:WithYUAN 日程",
+    "CALSCALE:GREGORIAN", "X-WR-CALNAME:WithYUAN 日程", "X-WR-TIMEZONE:Asia/Shanghai",
+    "BEGIN:VTIMEZONE", "TZID:Asia/Shanghai", "BEGIN:STANDARD", "DTSTART:19700101T000000",
+    "TZOFFSETFROM:+0800", "TZOFFSETTO:+0800", "TZNAME:CST", "END:STANDARD", "END:VTIMEZONE",
   ];
   for (const ev of items) {
     const start = ev.event_date.replace(/-/g, "");
-    const timed = /^([01]\d|2[0-3]):[0-5]\d$/.test(ev.event_time);
-    lines.push("BEGIN:VEVENT", `UID:${icsEscape(ev.uid || ev.id)}@withyuan`, `DTSTAMP:${stamp}`);
+    const timed = icsTimed(ev);
+    lines.push("BEGIN:VEVENT", `UID:${icsEscape(ev.calendar_uid || ev.uid || ev.id)}@withyuan`, `DTSTAMP:${stamp}`,
+      `SEQUENCE:${Number(ev.calendar_sequence) || 0}`);
     lines.push(timed
       ? `DTSTART;TZID=Asia/Shanghai:${start}T${ev.event_time.replace(":", "")}00`
       : `DTSTART;VALUE=DATE:${start}`);
@@ -53,15 +71,24 @@ function downloadICS(events, filename = "WithYUAN-Schedule.ics") {
       const date = exclusive.toISOString().slice(0, 10).replace(/-/g, "");
       lines.push(timed ? `DTEND;TZID=Asia/Shanghai:${date}T000000` : `DTEND;VALUE=DATE:${date}`);
     }
+    const status = ev.sale_status || "";
+    if (["已取消", "取消", "已停办"].includes(status)) lines.push("STATUS:CANCELLED");
     const artist = formatArtistLabel(ev, true);
     const title = eventTitle(ev);
     const prefix = artist && !title.includes(artist) ? `[${artist}] ` : "";
-    lines.push(`SUMMARY:${icsEscape(prefix + title)}`);
+    const sale = eventCategory(ev) === "开票" && !title.includes("开票") ? "开票 · " : "";
+    const tag = ["已取消", "取消", "已改期", "已延期", "补票", "二次开票"].includes(status) && !title.includes(status);
+    const summary = icsEscape((tag ? status + " · " : "") + sale + prefix + title);
+    lines.push(`SUMMARY:${summary}`);
     const location = [ev.city, ev.venue].filter(Boolean).join(" · ");
     if (location) lines.push(`LOCATION:${icsEscape(location)}`);
-    const url = safeUrl(ev.action_url) || safeUrl(ev.ticket_url) || safeUrl(ev.source_url);
-    const description = [ev.description, ev.price_info, url].filter(Boolean).join("\n");
+    const url = safeUrl(ev.ticket_url) || safeUrl(ev.action_url) || safeUrl(ev.source_url);
+    const description = [status, ev.description, ev.price_info, url].filter(Boolean).join("\n");
     if (description) lines.push(`DESCRIPTION:${icsEscape(description)}`);
+    if (url) lines.push(`URL:${url}`);
+    if (Object.hasOwn(ICS_ALARMS, reminder) && canRemind(ev)) {
+      lines.push("BEGIN:VALARM", `TRIGGER:${ICS_ALARMS[reminder]}`, "ACTION:DISPLAY", `DESCRIPTION:${summary}`, "END:VALARM");
+    }
     lines.push("END:VEVENT");
   }
   lines.push("END:VCALENDAR");
@@ -143,6 +170,7 @@ function renderCalendar() {
 }
 
 function bindCalendar() {
+  document.getElementById("subscribeBtn")?.addEventListener("click", () => openSubscription());
   function jumpTo(iso) {
     state.calYear = Number(iso.slice(0, 4));
     state.calMonth = Number(iso.slice(5, 7)) - 1;

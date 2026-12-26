@@ -27,11 +27,40 @@ function eventTitle(ev) {
   return (first.length >= 10 ? first : cleaned) || `${ev.artist_name} · ${ev.category}`;
 }
 
+// An untimed repost can refer to a ticket listing, but not to a specific session
+// when there are two shows that day. Match a complete, distinctive hashtag only.
+function listingReposts(events) {
+  const listings = events.filter(e => !e.is_manual && e.uid && eventCategory(e) === "演出" &&
+    (e.ticket_url || ["猫眼", "大麦"].includes(e.source_platform)) && e.title?.trim().length >= 8);
+  const related = new Map();
+  for (const ev of events) {
+    if (ev.source_platform !== "微博" || !ev.uid?.startsWith("ev-") || ev.category !== "演出" ||
+        ev.event_time || ev.is_manual || ev.ticket_url || ev.action_url || ev.sale_at || ev.sale_status || ev.price_info) continue;
+    const tags = new Set([...(ev.description || ev.title || "").matchAll(/#([^#]{8,80})#/g)].map(m => m[1].trim()));
+    if (!tags.size) continue;
+    const matches = listings.filter(e => e.event_date === ev.event_date && tags.has(e.title.trim()) &&
+      artistIds(ev).every(id => id && artistIds(e).includes(id)));
+    if (matches.length !== 1) continue;
+    const show = matches[0];
+    if (["city", "venue", "end_date"].some(key => ev[key] && ev[key] !== show[key])) continue;
+    if (!related.has(show)) related.set(show, []);
+    related.get(show).push(ev);
+  }
+  return related;
+}
+
 // Combine reposts for display only. Keep the original records, links and saved UIDs available.
 function groupAnnouncements(events) {
   const seen = new Map();
   const result = [];
+  const related = listingReposts(events);
+  const merged = new Set([...related.values()].flat());
   for (const ev of events) {
+    if (merged.has(ev)) continue;
+    if (related.has(ev)) {
+      result.push({ ...ev, related: related.get(ev) });
+      continue;
+    }
     const eligible = ev.source_platform === "微博" && ev.uid?.startsWith("ev-") && ev.event_time &&
       ["演出", "活动", "综艺", "影视", "物料", "商务", "音乐", "直播"].includes(ev.category) &&
       !ev.is_manual && !ev.ticket_url && !ev.action_url && !ev.sale_status && !ev.price_info;
@@ -81,6 +110,7 @@ function eventDates(ev) {
 }
 
 function eventAction(ev) {
+  if (/取消|延期|停售/.test(ev.sale_status || "")) return null;
   const url = safeUrl(ev.ticket_url) || safeUrl(ev.action_url);
   if (!url || eventEnd(ev) < todayISO()) return null;
   const ticketing = safeUrl(ev.ticket_url) || /(^|\.)maoyan\.com$|(^|\.)damai\.cn$/.test(new URL(url).hostname);
@@ -128,9 +158,9 @@ function isHighlight(ev) {
   return ev.is_featured || ev.priority >= 2 || ev.category === "路演";
 }
 
-function spotlight(events) {
-  if (state.query || state.timeRange !== "upcoming" || state.scheduleDate || events.length < 2) return "";
-  const picks = events.filter(isHighlight)
+function spotlight(events, home = false) {
+  if (!home && (state.query || state.timeRange !== "upcoming" || state.scheduleDate || events.length < 2)) return "";
+  const picks = events.filter(ev => isHighlight(ev) && !/取消|延期/.test(ev.sale_status || ""))
     .sort((a, b) => Number(!!b.is_featured) - Number(!!a.is_featured) || b.priority - a.priority || compareEvents(a, b));
   if (!picks.length) return "";
   state.focusIndex = (state.focusIndex + picks.length) % picks.length;
@@ -184,7 +214,7 @@ function eventRow(ev, today) {
     <button class="event-main" data-open-event="${esc(ev.id)}">
       <span class="row-date"><strong>${shortDate(iso)}</strong><span>${day}</span></span>
       <span class="event-info">
-        <span class="event-tags">
+        <span class="event-tags">${changeBadge(ev)}
           <span class="artist-badge ${groupBadgeClass(ev.group_name)}">${esc(formatArtistLabel(ev))}</span>
           <span>${esc(category)}</span>
           ${status ? `<span class="status ${status === "售票中" ? "selling" : ""}">${esc(status)}</span>` : ""}
@@ -196,7 +226,7 @@ function eventRow(ev, today) {
     </button>
     <div class="row-actions">
       ${action ? actionLink(action, "text-link quick-link") : ""}
-      <button class="icon-btn quick-ics" title="加入日历" aria-label="加入日历 ${esc(eventTitle(ev))}" data-ics-event="${esc(ev.id)}">${icon("calendarPlus")}</button>
+      ${/取消|延期/.test(status || "") ? "" : `<button class="icon-btn quick-ics" title="设置提醒" aria-label="设置提醒 ${esc(eventTitle(ev))}" data-ics-event="${esc(ev.id)}">${icon("bell")}</button>`}
       ${bookmarkButton(ev)}
     </div>
   </article>`;
@@ -230,7 +260,8 @@ function renderSchedule() {
   const { category, timeRange, scheduleDate } = state;
   const today = todayISO();
   const events = state.events.filter(matchesGlobalFilter).filter(ev =>
-    category === "全部" || (category === "重点" ? isHighlight(ev) : eventCategory(ev) === category)
+    category === "全部" || (category === "重点" ? isHighlight(ev) : category === "票务" ? isTicket(ev) :
+      category === "有变化" ? ev.changes?.length : eventCategory(ev) === category)
   );
   const visible = events.filter(ev => {
     if (timeRange === "saved" && !isSaved(ev)) return false;
@@ -274,13 +305,13 @@ function renderSchedule() {
     ? `<button class="text-link export-saved">${icon("calendarPlus")}导出收藏的 ${visible.length} 条日程</button>` : "";
   $("scheduleTimeline").innerHTML = clearDate + exportSaved + (items.join("") || noUpcoming);
   if (exportSaved) {
-    $("scheduleTimeline").querySelector(".export-saved").onclick = () => downloadICS(visible, "WithYUAN-Saved.ics");
+    $("scheduleTimeline").querySelector(".export-saved").onclick = () => openExportDialog(visible, "WithYUAN-Saved.ics");
   }
   renderMiniCalendar(timeRange === "saved" ? events.filter(isSaved) : events);
   $("favoriteMembers").innerHTML = state.artists.filter(a => state.starred.has(a.id)).map(a =>
-    `<button data-jump-artist-view="schedule" data-jump-artist-id="${esc(a.id)}">
-      <span class="dot ${groupDot(a.group)}"></span>${esc(a.name)}
-    </button>`).join("") || `<button data-manage>添加星标</button>`;
+    `<button data-profile="${esc(a.id)}">
+      ${artistAvatar(a.id)}${esc(a.name)}
+    </button>`).join("") || `<button data-manage>关注艺人</button>`;
 }
 
 function openEventDrawer(id) {
@@ -292,10 +323,13 @@ function openEventDrawer(id) {
   const cover = safeUrl(ev.cover_url);
   const canDelete = ev.is_manual && (!state.isStatic || id.startsWith("local-"));
   const rows = [
-    ["艺人", formatArtistLabel(ev, true)], ["时间", eventDates(ev)], ["地点", venueLabel(ev)],
+    [eventCategory(ev) === "开票" ? "开票" : "时间", eventDates(ev)], ["地点", venueLabel(ev)],
     ["票价", ev.price_info], ["来源", [...new Set([ev.source_platform, ev.source_name])].filter(Boolean).join(" · ")],
   ].filter(([, value]) => value);
   $("drawerBody").innerHTML = `<h2 id="drawerTitle">${esc(eventTitle(ev))}</h2>
+    <div class="drawer-artists">${itemArtists(ev).map(id => state.artistMap.get(id)).filter(Boolean).map(profileButton).join("")}</div>
+    ${(ev.changes || []).slice(0, 4).map(change => `<div class="change-info"><b>${esc(change.kind)}</b> ${esc(changeText(change))}
+     <small>${esc(change.stamp)}</small></div>`).join("")}
     <dl>${rows.map(([label, value]) => `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>
     <div class="drawer-actions">
       ${action ? actionLink(action, "btn-primary") : ""}
@@ -317,7 +351,7 @@ function openEventDrawer(id) {
 }
 
 function bindSchedule() {
-  const top = ["全部", "重点", "演出", "开票", "周边预售", "影视"];
+  const top = ["全部", "重点", "演出", "票务", "有变化", "影视"];
   $("categoryFilters").innerHTML = top.map(c => `<button class="pill" data-cat="${c}">${c}</button>`).join("");
   $("scheduleFilters").innerHTML = '<option value="">更多</option>' +
     CATEGORIES.filter(c => !top.includes(c)).map(c => `<option>${c}</option>`).join("");
@@ -328,11 +362,10 @@ function bindSchedule() {
     const d = button.dataset;
     if (d.range) updateFilters({ timeRange: d.range });
     if (d.cat) updateFilters({ category: d.cat });
-    if ("manage" in d) $("manageStars").click();
     if (d.focusStep) {
       state.focusIndex += Number(d.focusStep);
       renderSchedule();
-      document.querySelector(`[data-focus-step="${d.focusStep}"]`)?.focus({ preventScroll: true });
+      $("view-schedule").querySelector(`[data-focus-step="${d.focusStep}"]`)?.focus({ preventScroll: true });
     }
     if (d.mini && d.mini !== "0") {
       state.scheduleDate = "";

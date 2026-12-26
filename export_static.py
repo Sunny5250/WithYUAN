@@ -21,6 +21,8 @@ from pathlib import Path
 
 import artists as artists_mod
 import db
+from calendar_feeds import write_subscriptions
+from event_updates import update_history
 from fetchers import run_sync
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -128,6 +130,7 @@ def export(
         db.save_settings({"weibo_cookie": env_wb_cookie})
 
     # Apply local snapshot tombstones BEFORE hydrating remote data so deleted events never return
+    remote = None
     if hydrate:
         db.import_local_snapshot()
         remote = _fetch_remote_site_data()
@@ -176,7 +179,11 @@ def export(
         "sources_ok": sync_status.get("sources_ok", 0),
         "sources_total": sync_status.get("sources_total", 0),
         "sources": {
-            k: {"ok": bool(v.get("ok")), "count": int(v.get("count", 0))}
+            k: {
+                "ok": bool(v.get("ok")),
+                "count": int(v.get("count", 0)),
+                **({"status": v["status"]} if v.get("status") in ("fallback", "cached", "unavailable") else {}),
+            }
             for k, v in (sync_status.get("sources") or {}).items()
             if isinstance(v, dict)
         },
@@ -189,11 +196,14 @@ def export(
         "events": events,
         "feeds": feeds,
     }
+    payload["changes"] = update_history(remote, events, payload["generated_at"])
+    calendar_count = write_subscriptions(DOCS_DIR / "calendars", payload, remote)
     out_path = DOCS_DATA_DIR / "site-data.json"
     out_path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     return {
         "sync": {k: v for k, v in clean_sync.items() if k != "sources"},
         "artists": len(artists_list),
+        "calendars": calendar_count,
         "events": len(events),
         "feeds": len(feeds),
         "size_kb": round(out_path.stat().st_size / 1024, 1),

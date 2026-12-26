@@ -168,6 +168,70 @@ class TestDBUpgrade(unittest.TestCase):
         db.upsert_event(dict(show, event_date="2027-02-02", event_time="18:00"))
         self.assertEqual(db.list_events(artist_id="chenchusheng")[0]["event_time"], "")
 
+    def test_maoyan_verified_reschedule_updates_day_and_clock_atomically(self):
+        db.init_db()
+        listing = {"uid": "maoyan-884", "source_platform": "猫眼", "title": "张远巡演",
+                   "event_date": "2027-04-05", "event_time": "15:30", "sale_status": "缺货登记",
+                   "artist_id": "zhangyuan", "ticket_url": "https://show.maoyan.com/qqw#/detail/884"}
+        self.assertTrue(db.upsert_event(listing))
+        updated = dict(listing, event_date="2027-04-07", event_time="20:00", sale_status="售票中")
+        self.assertFalse(db.upsert_event(updated))
+        shows = [r for r in db.list_events() if r["uid"] == listing["uid"]]
+        self.assertEqual(len(shows), 1)
+        self.assertEqual((shows[0]["event_date"], shows[0]["event_time"], shows[0]["sale_status"]),
+                         ("2027-04-07", "20:00", "售票中"))
+
+    def test_guangzhou_sale_windows_keep_original_announcement_and_times(self):
+        db.init_db()
+        db.init_db()
+        drops = [r for r in db.list_events(artist_id="zhuoyuan") if r["category"] == "开票"]
+        self.assertEqual([(r["event_date"], r["event_time"], r["sale_status"]) for r in drops],
+                         [("2026-12-29", "11:16", "优先购"), ("2026-12-30", "11:16", "正式预售")])
+        for drop in drops:
+            self.assertEqual(drop["source_url"], "https://www.sina.cn/news/detail/5379992514987937.html")
+            self.assertFalse(drop["ticket_url"])
+
+    def test_same_day_sale_and_two_performances_stay_separate_after_hydration(self):
+        db.init_db()
+        common = {"uid": "ev-same-prefix", "artist_id": "zhangyuan", "title": "张远巡演",
+                  "source_url": "https://example.org/program",
+                  "event_date": "2027-04-05", "source_platform": "微博", "city": "广州"}
+        batch = [dict(common, event_time=t, category=c) for t, c in (
+            ("10:00", "开票"), ("14:00", "演出"), ("19:30", "演出"))]
+        for _ in range(2):
+            db.hydrate_from_site_data({"events": batch})
+        rows = [r for r in db.list_events() if r["event_date"] == common["event_date"]]
+        self.assertEqual([r["event_time"] for r in rows], ["10:00", "14:00", "19:30"])
+        self.assertEqual(len({r["uid"] for r in rows}), 3)
+
+    def test_feed_link_repair_ticket_updates_and_dated_video(self):
+        db.init_db()
+        post = {"uid": "sina-123", "platform": "微博", "category": "活动",
+                "url": "https://www.sina.cn/news/detail/1.html", "content": "开票时间变更",
+                "published_at": "2027-01-01 09:00"}
+        db.upsert_feed(post)
+        fixed = dict(post, url="https://www.sina.cn/news/detail/2.html",
+                     video_url="https://example.org/post.webm")
+        db.upsert_feed(fixed)
+        db.upsert_feed(dict(fixed, uid="sina-music", category="音乐"))
+        item = dict(post, uid="feed-maoyan-940", platform="猫眼")
+        db.upsert_feed(item)
+        db.upsert_feed(dict(item, published_at="2027-01-01 10:00"))
+        first = {fd["uid"]: fd for fd in db.list_feeds()}
+        self.assertEqual(first["sina-123"]["url"], fixed["url"])
+        self.assertEqual(first["sina-123"]["video_url"], fixed["video_url"])
+        self.assertFalse(first["sina-music"]["video_url"])
+        self.assertEqual(first[item["uid"]]["published_at"], item["published_at"])
+        db.upsert_feed(dict(item, title="缺货登记", content="本场缺货", published_at="2027-01-01 11:00"))
+        current = {fd["uid"]: fd for fd in db.list_feeds()}[item["uid"]]
+        self.assertEqual((current["title"], current["published_at"]), ("缺货登记", "2027-01-01 11:00"))
+
+    def test_balanced_export_keeps_one_recent_music_entry(self):
+        feeds = [dict(uid=str(i), artist_id="a", published_at=f"2026-12-{i:02}", priority=2) for i in range(4, 1, -1)]
+        feeds.append(dict(uid="music", artist_id="a", account_role="音乐", published_at="2026-11-01"))
+        selected = db.select_balanced_feeds(feeds, limit=2, min_per_artist=2)
+        self.assertEqual([row["uid"] for row in selected], ["4", "music"])
+
     def test_same_day_different_artists_do_not_collide_and_maoyan_enriches(self):
         db.init_db()
         ev_zy = {

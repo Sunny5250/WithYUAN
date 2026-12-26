@@ -5,7 +5,7 @@ const STARRED_KEY = "withyuan_starred_artists_v2";
 const LOCAL_EVENTS_KEY = "withyuan_local_events_v2";
 const BOOKMARK_KEY = "withyuan_saved_events_v1";
 const CATEGORIES = ["开票", "周边预售", "路演", "演出", "活动", "影视", "综艺", "音乐", "直播", "路透", "物料", "商务"];
-const VIEWS = { schedule: "日程", feed: "动态", calendar: "日历", accounts: "账号" };
+const VIEWS = { home: "我的关注", profile: "艺人主页", schedule: "日程", tickets: "票务", feed: "动态", calendar: "日历", accounts: "账号" };
 const now = new Date();
 
 function storedList(key, fallback = []) {
@@ -31,12 +31,13 @@ const initialFilters = {
   group: "全部", artist: "全部", starredOnly: false, query: "",
   category: "全部", timeRange: "upcoming", focusIndex: 0, scheduleDate: "",
   platform: "全部", feedCategory: "全部", feedUrgentOnly: false, feedLimit: 18,
+  feedRole: "全部", feedStatus: "全部", ticketType: "全部",
   accPlatform: "全部", accRole: "全部", profileOnly: false, selectedDate: "",
 };
 const state = {
   ...initialFilters,
   isStatic: !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) || location.pathname.includes("/docs/"),
-  view: "schedule",
+  view: "home", profileId: "", changes: [],
   starred: new Set(storedList(STARRED_KEY, ["zhangyuan", "suxing", "luhu"])),
   saved: new Set(storedList(BOOKMARK_KEY)),
   artists: [], artistMap: new Map(), events: [], feeds: [], sync: {}, xhsStatus: {},
@@ -45,6 +46,8 @@ const state = {
 };
 
 const paths = {
+  heart: "M12 21 3.8 13A5.5 5.5 0 0 1 12 5.5 5.5 5.5 0 0 1 20.2 13Z",
+  bell: "M5 10a7 7 0 1 1 14 0v3l2 4H3l2-4ZM10 20a2 2 0 0 0 4 0",
   list: "M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1",
   radio: "M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14",
   calendar: "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7.5 3v4M16.5 3v4M3 10h18",
@@ -204,7 +207,8 @@ function applyData(data) {
   state.feeds = data.feeds;
   state.sync = data.sync || {};
   state.generated = data.generated_at;
-  renderSyncStamp();
+  initChanges(state.events, data.changes, state.sync.synced_at);
+  initFeedState(state.feeds);
   $("settingsBtn").hidden = state.isStatic;
   $("localHint").hidden = !state.isStatic;
   $("addEventBtn").disabled = !state.artists.length;
@@ -222,7 +226,7 @@ let checking = false;
 let lastChecked = 0;
 
 function busyReading() {
-  return document.hidden || document.querySelector('dialog[open], input:focus, select:focus, .feed-expand[aria-expanded="true"]');
+  return document.hidden || document.querySelector('dialog[open], input:focus, select:focus, .view:not([hidden]) :is(.feed-expand[aria-expanded="true"],details[open],.feed-video)');
 }
 
 async function loadData({ manual = false, background = false } = {}) {
@@ -316,7 +320,7 @@ async function triggerXhsLogin() {
 }
 function starButton(artist) {
   const marked = state.starred.has(artist.id);
-  const label = `${marked ? "取消星标" : "星标"}${artist.name}`;
+  const label = `${marked ? "取消关注" : "关注"}${artist.name}`;
   return `<button class="icon-btn member-star" data-toggle-star="${esc(artist.id)}" aria-label="${esc(label)}"
     title="${esc(label)}" aria-pressed="${marked}">${icon("star")}</button>`;
 }
@@ -326,12 +330,14 @@ function renderMembers() {
   groups.sort((a,b) => Number(b === state.group) - Number(a === state.group));
   const all = state.artist === "全部";
   const active = id => `aria-pressed="${state.artist === id}"`;
-  $("memberStrip").innerHTML = `<button class="member-all" data-select-artist="全部" aria-pressed="${all}">
-    全部成员${all ? icon("check") : ""}</button>` + groups.map(group => {
+  const browsing = ["home", "profile"].includes(state.view);
+  $("memberTitle").textContent = browsing ? "全部艺人" : "选择艺人";
+  $("memberStrip").innerHTML = (browsing ? "" : `<button class="member-all" data-select-artist="全部" aria-pressed="${all}">
+    全部成员${all ? icon("check") : ""}</button>`) + groups.map(group => {
     const list = state.artists.filter(a => a.group === group);
     return `<h3><span class="dot ${groupDot(group)}"></span>${esc(list[0].group_label)}</h3>
       <div class="member-grid">${list.map(a => `<div class="member-pair">
-        <button data-select-artist="${esc(a.id)}" ${active(a.id)}>${esc(a.name)}</button>${starButton(a)}
+        <button ${browsing ? "data-profile" : "data-select-artist"}="${esc(a.id)}" ${active(a.id)}>${artistAvatar(a.id)}${esc(a.name)}</button>${starButton(a)}
       </div>`).join("")}</div>`;
   }).join("");
 }
@@ -345,8 +351,11 @@ function render() {
   $("memberLabel").textContent = state.group === "个人艺人" ? "选择艺人" : state.artistMap.get(state.artist)?.name || "全部成员";
   $("chooseMember").setAttribute("aria-label", "选择艺人，当前" + (state.artistMap.get(state.artist)?.name || state.group));
   $("chooseMember").setAttribute("aria-pressed", state.artist !== "全部" && state.group !== "个人艺人");
-  const renderView = { schedule: renderSchedule, feed: renderFeed, calendar: renderCalendar, accounts: renderAccounts };
+  renderArtistContext();
+  const renderView = { home: renderHome, profile: renderProfile, tickets: renderTickets,
+    schedule: renderSchedule, feed: renderFeed, calendar: renderCalendar, accounts: renderAccounts };
   renderView[state.view]();
+  renderSyncStamp();
 }
 
 function updateFilters(changes) {
@@ -363,14 +372,19 @@ function resetFilters() {
 }
 
 function switchView() {
-  state.view = Object.hasOwn(VIEWS, location.hash.slice(1)) ? location.hash.slice(1) : "schedule";
+  const [route, id] = location.hash.slice(1).split("/");
+  state.view = Object.hasOwn(VIEWS, route) ? route : "home";
+  if (state.view === "profile") state.profileId = id;
+  if (state.view === "home") resetFilters();
   document.title = `${VIEWS[state.view]} · WithYUAN`;
   for (const tab of document.querySelectorAll("[data-view]")) {
-    const active = tab.dataset.view === state.view;
+    const active = tab.dataset.view === state.view || state.view === "profile" && tab.dataset.view === "home";
     if (active) tab.setAttribute("aria-current", "page");
     else tab.removeAttribute("aria-current");
-    $(`view-${tab.dataset.view}`).hidden = !active;
   }
+  for (const page of document.querySelectorAll(".view")) page.hidden = page.id !== `view-${state.view}`;
+  $("view-" + state.view).animate?.([{opacity: .45, transform: "translateY(4px)"}, {opacity: 1, transform: "translateY(0)"}],
+    {duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180, easing: "ease-out"});
   $("searchInput").placeholder = state.view === "accounts" ? "搜索成员、账号、平台" : "搜索艺人、城市、活动";
   render();
   window.scrollTo(0, 0);
@@ -393,6 +407,15 @@ function openLightbox(images, index = 0) {
   $("lightboxPrev").hidden = $("lightboxNext").hidden = images.length === 1;
   $("lightboxPrev").onclick = () => change(-1);
   $("lightboxNext").onclick = () => change(1);
+  let start;
+  $("lightbox").ontouchstart = e => { start = e.touches.length === 1 ? e.touches[0] : null; };
+  $("lightbox").ontouchend = e => {
+    if (!start || e.touches.length) return;
+    const end = e.changedTouches[0];
+    const dx = end.clientX - start.clientX;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(end.clientY - start.clientY) * 1.5) change(dx > 0 ? -1 : 1);
+    start = null;
+  };
   $("lightbox").onkeydown = e => {
     if (e.key === "ArrowLeft") change(-1);
     if (e.key === "ArrowRight") change(1);
@@ -407,7 +430,7 @@ function openEventForm(feed) {
   form.querySelector("details").open = false;
   const fields = form.elements;
   const group = state.artists.find(a => a.group === state.group);
-  const selected = state.artistMap.get(state.artist) || group || state.artists[0];
+  const selected = state.artistMap.get(state.view === "profile" ? state.profileId : state.artist) || group || state.artists[0];
   fields.artist_id.value = feed?.artist_id || selected.id;
   fields.category.value = CATEGORIES.includes(feed?.category) ? eventCategory(feed) : "演出";
   fields.event_date.value = (state.view === "calendar" ? state.selectedDate : state.scheduleDate) || todayISO();
@@ -496,11 +519,11 @@ function bindEvents() {
   window.addEventListener("hashchange", switchView);
   $("brandLink").addEventListener("click", () => {
     resetFilters();
-    if (state.view === "schedule") switchView();
+    if (location.hash === "#home") switchView();
   });
   $("groupFilters").addEventListener("click", e => {
     const tab = e.target.closest("[data-group]");
-    if (tab) updateFilters({ group: tab.dataset.group, artist: "全部" });
+    if (tab) updateFilters({ group: tab.dataset.group, artist: "全部", starredOnly: false, ticketType: "全部" });
   });
   $("starredOnlyBtn").onclick = () => updateFilters({ starredOnly: !state.starredOnly, artist: "全部" });
   $("chooseMember").onclick = $("manageStars").onclick = () => {
@@ -522,6 +545,10 @@ function bindEvents() {
     toggleSearch(!open);
   };
   $("searchInput").oninput = e => {
+    if (state.view === "profile") {
+      location.hash = "schedule";
+      Object.assign(state, initialFilters);
+    }
     updateFilters({ query: e.target.value.trim() });
     if (window.scrollY > 80) window.scrollTo(0, 0);
   };
@@ -573,19 +600,22 @@ function bindEvents() {
       else next.add(d.toggleStar);
       if (!saveList(STARRED_KEY, next)) return;
       state.starred = next;
-      if (state.starredOnly && !next.has(state.artist)) state.artist = "全部";
       if (!next.size) state.starredOnly = false;
       if ($("memberDialog").open) {
         renderMembers();
         document.querySelector(`#memberStrip [data-toggle-star="${CSS.escape(d.toggleStar)}"]`)?.focus({ preventScroll: true });
       }
       render();
+      if (!$("memberDialog").open) {
+        const name = state.artistMap.get(d.toggleStar)?.name || "";
+        showToast((next.has(d.toggleStar) ? "已关注 " : "已取消关注 ") + name);
+      }
     }
     if (d.selectArtist) {
       const ent = state.artistMap.get(d.selectArtist);
       const clear = button.closest("#soloFilters") && state.artist === d.selectArtist;
       closeModal("memberDialog");
-      updateFilters({ artist: clear ? "全部" : d.selectArtist, group: ent?.group || state.group, starredOnly: false });
+      updateFilters({ artist: clear ? "全部" : d.selectArtist, group: ent?.group || state.group, starredOnly: false, ticketType: "全部" });
     }
     if (d.jumpArtistView) {
       resetFilters();
@@ -598,10 +628,7 @@ function bindEvents() {
     if (d.openEvent) openEventDrawer(d.openEvent);
     if (d.deleteEvent) deleteEvent(button);
     if (d.saveEvent) toggleBookmark(d.saveEvent);
-    if (d.icsEvent) {
-      const ev = state.events.find(ev => String(ev.id) === d.icsEvent);
-      if (ev) downloadICS([ev], `WithYUAN-${ev.event_date}.ics`);
-    }
+    if (d.icsEvent) openReminder(d.icsEvent);
   });
 }
 
@@ -611,6 +638,8 @@ document.addEventListener("DOMContentLoaded", () => {
   bindCalendar();
   bindFeed();
   bindAccounts();
+  bindTickets();
+  bindHub();
   bindSettings();
   switchView();
   loadData();

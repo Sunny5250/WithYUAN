@@ -157,6 +157,39 @@ SEED_EVENTS = [
     },
 ]
 
+# Two separate windows in the same Damai announcement. The Maoyan date
+# (2027-01-30) belongs to the performance and is maintained independently.
+SEED_EVENTS.extend(
+    {
+        "uid": f"seed-{date}-zhuoyuan-guangzhou",
+        "title": f"卓沅「K.E.Y」广州站 · {stage}",
+        "category": "开票",
+        "event_date": date,
+        "event_time": "11:16",
+        "end_date": "",
+        "city": "广州",
+        "venue": "大麦 App",
+        "price_info": "",
+        "ticket_url": "",
+        "action_url": "",
+        "sale_status": stage,
+        "source_platform": "票务",
+        "source_name": "大麦广佛",
+        "source_url": "https://www.sina.cn/news/detail/5379992514987937.html",
+        "description": f"卓沅「K.E.Y」广州站，{date} 11:16 {stage}。2027 年 1 月 30 日 19:00 在宝能广州国际体育演艺中心演出。",
+        "cover_url": "",
+        "media_type": "图文",
+        "group_name": "十个勤天",
+        "artist_id": "zhuoyuan",
+        "artist_name": "卓沅",
+        "artists_json": '["zhuoyuan"]',
+        "priority": 2,
+        "is_featured": 0,
+        "is_manual": 0,
+    }
+    for date, stage in (("2026-12-29", "优先购"), ("2026-12-30", "正式预售"))
+)
+
 SEED_FEEDS = [
     {
         "uid": "feed-seed-2026-12-22-hefei",
@@ -321,6 +354,7 @@ def init_db() -> None:
             tags TEXT DEFAULT '',
             cover_url TEXT DEFAULT '',
             images_json TEXT DEFAULT '[]',
+            video_url TEXT DEFAULT '',
             media_type TEXT DEFAULT '图文',
             likes TEXT DEFAULT '',
             group_name TEXT DEFAULT '0713',
@@ -357,6 +391,7 @@ def init_db() -> None:
     _ensure_column(cur, "feeds", "category", "TEXT DEFAULT '物料'")
     _ensure_column(cur, "feeds", "cover_url", "TEXT DEFAULT ''")
     _ensure_column(cur, "feeds", "images_json", "TEXT DEFAULT '[]'")
+    _ensure_column(cur, "feeds", "video_url", "TEXT DEFAULT ''")
     _ensure_column(cur, "feeds", "media_type", "TEXT DEFAULT '图文'")
     _ensure_column(cur, "feeds", "likes", "TEXT DEFAULT ''")
     _ensure_column(cur, "feeds", "group_name", "TEXT DEFAULT '0713'")
@@ -622,6 +657,11 @@ def _enrich_existing_event(cur: sqlite3.Cursor, existing: sqlite3.Row, ev: dict,
     merged_group = _infer_group_from_artists(merged_artists, existing["group_name"])
 
     is_maoyan = ev.get("source_platform") == "猫眼"
+    same_uid = existing["uid"] == ev["uid"]
+    is_listing = (is_maoyan and same_uid and existing["source_platform"] == "猫眼"
+                  and ev.get("ticket_url") and ev.get("uid", "").startswith("maoyan-"))
+    same_post = (same_uid and existing["source_platform"] == ev.get("source_platform") == "微博"
+                 and (ev.get("source_url") or "").startswith("https://www.sina.cn/news/detail/"))
 
     price_info = existing["price_info"]
     if (is_maoyan or not price_info or price_info == "待官宣") and ev.get("price_info"):
@@ -646,7 +686,13 @@ def _enrich_existing_event(cur: sqlite3.Cursor, existing: sqlite3.Row, ev: dict,
     venue = existing["venue"] if len(existing["venue"] or "") >= len(ev.get("venue") or "") else ev.get("venue", "")
     event_time = existing["event_time"] or ev.get("event_time", "")
     description = existing["description"]
-    if existing["source_platform"] == "猫眼":
+    if is_listing:
+        # The public performance ID is stable across schedule changes. Update the
+        # complete date tuple together so a new time never lands on an old day.
+        event_time = ev.get("event_time") or ""
+        description = ev.get("description") or description
+        venue = ev.get("venue") or existing["venue"]
+    elif existing["source_platform"] == "猫眼":
         # A time from a related announcement may refer to a ticket sale, not the show.
         same_listing = is_maoyan and existing["uid"] == ev["uid"]
         same_dates = (
@@ -658,6 +704,11 @@ def _enrich_existing_event(cur: sqlite3.Cursor, existing: sqlite3.Row, ev: dict,
         if existing["end_date"] and same_listing and same_dates:
             event_time = ev.get("event_time", event_time)
             description = ev.get("description") or description
+    if same_post:
+        description = ev.get("description") or description
+    if ev.get("sale_status") in ("已取消", "已改期", "已延期", "补票", "二次开票"):
+        sale_status = ev["sale_status"]
+        description = ev.get("description") or description
     priority = max(int(existing["priority"] or 0), int(ev.get("priority") or 0))
 
     cur.execute(
@@ -665,7 +716,8 @@ def _enrich_existing_event(cur: sqlite3.Cursor, existing: sqlite3.Row, ev: dict,
         UPDATE events SET
             price_info = ?, ticket_url = ?, action_url = ?, cover_url = ?,
             sale_status = ?, venue = ?, event_time = ?, description = ?, priority = ?,
-            group_name = ?, artists_json = ?
+            group_name = ?, artists_json = ?, source_url = ?, event_date = ?, end_date = ?,
+            city = ?, title = ?, category = ?
         WHERE id = ?
         """,
         (
@@ -680,9 +732,30 @@ def _enrich_existing_event(cur: sqlite3.Cursor, existing: sqlite3.Row, ev: dict,
             priority,
             merged_group,
             json.dumps(merged_artists, ensure_ascii=False),
+            ev.get("source_url") if (same_post or is_listing) and ev.get("source_url") else existing["source_url"],
+            ev["event_date"] if is_listing else existing["event_date"],
+            (ev.get("end_date") or "") if is_listing else existing["end_date"],
+            ev["city"] if is_listing and ev.get("city") else existing["city"],
+            ev["title"] if is_listing else existing["title"],
+            "演出" if is_listing else existing["category"],
             existing["id"],
         ),
     )
+
+
+def _ticket_drop(event: dict) -> bool:
+    return (event.get("category") == "开票" and event.get("source_platform") != "猫眼"
+            and "｜时间：" not in (event.get("description") or ""))
+
+
+def _distinct_sessions(existing: sqlite3.Row, ev: dict) -> bool:
+    """A sale and a show can share the same city, day, artist and title."""
+    if _ticket_drop(dict(existing)) != _ticket_drop(ev):
+        return True
+    if existing["event_time"] and ev.get("event_time") and existing["event_time"] != ev["event_time"]:
+        return True
+    return bool(existing["source_platform"] == ev.get("source_platform") == "猫眼" and
+                existing["uid"] != ev.get("uid"))
 
 
 def upsert_event(ev: dict) -> bool:
@@ -700,6 +773,15 @@ def upsert_event(ev: dict) -> bool:
         return False
 
     existing = cur.execute("SELECT * FROM events WHERE uid = ?", (ev["uid"],)).fetchone()
+    if existing and not is_manual and ev["uid"].startswith("ev-") and _distinct_sessions(existing, ev):
+        # Older extracted UIDs only include the artist, day and start of the title.
+        # Preserve existing saved UIDs, disambiguating a second session on collision.
+        uid = make_uid("ev", ev["uid"], ev.get("category") or "", ev.get("event_time") or "")
+        if uid in _get_deleted_uids_cur(cur):
+            conn.close()
+            return False
+        ev = dict(ev, uid=uid)
+        existing = cur.execute("SELECT * FROM events WHERE uid = ?", (uid,)).fetchone()
     if existing:
         _enrich_existing_event(cur, existing, ev, new_artists)
         conn.commit()
@@ -716,7 +798,7 @@ def upsert_event(ev: dict) -> bool:
         for row in same_day:
             old_artists = _parse_artists_list(row["artists_json"], row["artist_id"])
             overlap = bool(set(new_artists) & set(old_artists))
-            if not overlap:
+            if not overlap or _distinct_sessions(row, ev):
                 continue
             norm_old = _normalize(row["title"])
             title_match = bool(norm_new and norm_old and (norm_new in norm_old or norm_old in norm_new))
@@ -724,6 +806,7 @@ def upsert_event(ev: dict) -> bool:
                 new_city
                 and new_city != "线上"
                 and new_city == (row["city"] or "").strip()
+                and "猫眼" in (row["source_platform"], ev.get("source_platform"))
                 and new_cat in show_cats
                 and (row["category"] or "") in show_cats
             )
@@ -839,6 +922,10 @@ def upsert_feed(fd: dict) -> bool:
     if not images_val and isinstance(fd.get("images"), list):
         images_val = json.dumps(fd["images"], ensure_ascii=False)
     images_val = images_val or "[]"
+    video_url = str(fd.get("video_url") or "")
+    if (fd.get("category") == "音乐" or fd.get("media_type") == "音源" or
+            not re.fullmatch(r"https://[^\s?#]+\.(?:mp4|webm)(?:\?[^\s]*)?", video_url, re.I)):
+        video_url = ""
 
     existing = cur.execute("SELECT * FROM feeds WHERE uid = ?", (fd["uid"],)).fetchone()
     if existing:
@@ -849,19 +936,34 @@ def upsert_feed(fd: dict) -> bool:
         imgs = existing["images_json"] if existing["images_json"] not in ("", "[]", None) else images_val
         likes = fd.get("likes", "") or existing["likes"]
         priority = max(int(existing["priority"] or 0), int(fd.get("priority") or 0))
+        ticket = fd.get("platform") == "猫眼"
+        detail = (fd.get("platform") == "微博" and
+                  str(fd.get("url") or "").startswith("https://www.sina.cn/news/detail/"))
+        # A stable ticket ID must reflect stock/time changes but must not look
+        # like a new post on every poll. Fix the old next-post Sina URL in place.
+        changed = ticket and fd.get("content") != existing["content"]
         cur.execute(
             """
-            UPDATE feeds SET cover_url = ?, images_json = ?, likes = ?, priority = ?, group_name = ?, artists_json = ?
+            UPDATE feeds SET cover_url = ?, images_json = ?, likes = ?, priority = ?, group_name = ?, artists_json = ?,
+                video_url = ?, url = ?, title = ?, content = ?, category = ?, tags = ?, published_at = ?
             WHERE id = ?
             """,
-            (cover_url, imgs, str(likes), priority, merged_group, json.dumps(merged_artists, ensure_ascii=False), existing["id"]),
+            (cover_url, imgs, str(likes), priority, merged_group, json.dumps(merged_artists, ensure_ascii=False),
+             video_url or existing["video_url"],
+             fd["url"] if (ticket or detail) and fd.get("url") else existing["url"],
+             fd.get("title", "") if ticket or detail else existing["title"],
+             fd["content"] if ticket or detail else existing["content"],
+             fd.get("category", existing["category"]) if ticket or detail else existing["category"],
+             fd.get("tags", existing["tags"]) if ticket else existing["tags"],
+             fd.get("published_at", existing["published_at"]) if changed else existing["published_at"],
+             existing["id"]),
         )
         conn.commit()
         conn.close()
         return False
 
     prefix = _normalize(fd.get("content", ""))[:36]
-    if prefix:
+    if prefix and fd.get("platform") not in ("猫眼", "微博", "网易云", "Apple Music"):
         recent = cur.execute(
             "SELECT content FROM feeds WHERE artist_id = ? AND platform = ? ORDER BY id DESC LIMIT 60",
             (artist_id, fd.get("platform", "全网")),
@@ -879,9 +981,9 @@ def upsert_feed(fd: dict) -> bool:
         """
         INSERT INTO feeds (
             uid, platform, category, author, title, content, url,
-            published_at, tags, cover_url, images_json, media_type, likes,
+            published_at, tags, cover_url, images_json, media_type, likes, video_url,
             group_name, artist_id, artist_name, artists_json, account_role, priority
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             fd["uid"],
@@ -897,6 +999,7 @@ def upsert_feed(fd: dict) -> bool:
             images_val,
             fd.get("media_type", "图文"),
             str(fd.get("likes", "")),
+            video_url,
             group_name,
             artist_id,
             artist_name,
@@ -1020,6 +1123,12 @@ def select_balanced_feeds(feeds: list[dict], limit: int = 360, min_per_artist: i
             key=lambda f: (int(f.get("priority") or 0) >= 1, f.get("published_at") or ""),
             reverse=True,
         )
+        # Preserve a recent discography entry even for frequently posting artists.
+        releases = [fd for fd in items if fd.get("account_role") == "音乐"]
+        if releases:
+            latest = max(releases, key=lambda f: f.get("published_at") or "")
+            ranked.remove(latest)
+            ranked.insert(0, latest)
         for fd in ranked[:min_per_artist]:
             if fd["uid"] not in selected_uids:
                 selected.append(fd)

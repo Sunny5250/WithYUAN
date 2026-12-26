@@ -91,6 +91,17 @@ class TestArtistsRegistry(unittest.TestCase):
         self.assertNotIn("cookie", raw)
         self.assertNotIn("secret", raw)
 
+    def test_public_profiles_have_https_portraits_and_catalog_metadata(self):
+        for artist in artists.public_artists_payload():
+            if not artist["is_group"]:
+                self.assertTrue(artist["avatar_url"].startswith("https://"), artist["name"])
+            if artist["netease_artist_id"]:
+                self.assertTrue(artist["works"], artist["name"])
+                for item in artist["works"]:
+                    self.assertTrue(item["url"].startswith("https://music.163.com/#/album?id="))
+                    self.assertNotIn("audio", item)
+                    self.assertNotIn("lyrics", item)
+
     def test_atomic_update_preserves_schema_and_rejects_secrets(self):
         with tempfile.TemporaryDirectory() as td:
             tmp_path = Path(td) / "artists.json"

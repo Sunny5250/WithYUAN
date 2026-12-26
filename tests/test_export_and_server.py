@@ -165,6 +165,10 @@ class TestExportAndServer(unittest.TestCase):
         self.assertNotIn("manual-deleted-9", ev_uids)
         self.assertIn("xhsb-local-99", fd_uids)
         self.assertEqual(summary["artists"], len(artists.load_artists()))
+        feeds_dir = export_static.DOCS_DIR / "calendars"
+        self.assertEqual(len(list(feeds_dir.glob("*.ics"))), summary["calendars"])
+        self.assertIn("cloud-old-1@withyuan", (feeds_dir / "group-sgqt-10.ics").read_text(encoding="utf-8"))
+        self.assertNotIn("manual-local-1", (feeds_dir / "all.ics").read_text(encoding="utf-8"))
 
     def test_only_a_recent_successful_public_snapshot_skips_a_scheduled_sync(self):
         status = {"sources_ok": 3, "fetched_total": 100, "synced_at": "2026-12-26 09:58"}
@@ -207,7 +211,8 @@ class TestExportAndServer(unittest.TestCase):
         result = {
             "synced_at": "2026-12-26 15:43", "sources_ok": 1, "sources_total": 2,
             "fetched_total": 8, "new_feeds": 0, "new_events": 0,
-            "sources": {"rss": {"ok": False, "error": "SECRET"}, "maoyan": {"ok": True, "count": 8}},
+            "sources": {"rss": {"ok": False, "error": "SECRET", "status": "SECRET"},
+                        "maoyan": {"ok": True, "count": 8, "status": "fallback"}},
         }
         with mock.patch.object(export_static, "run_sync", return_value=result):
             summary = export_static.export(do_sync=True, hydrate=False)
@@ -216,6 +221,7 @@ class TestExportAndServer(unittest.TestCase):
         self.assertEqual(summary["sync"]["fetched_total"], 8)
         self.assertNotIn("sources", summary["sync"])
         self.assertNotIn("SECRET", content + json.dumps(summary))
+        self.assertEqual(json.loads(content)["sync"]["sources"]["maoyan"]["status"], "fallback")
 
     def test_first_deployment_seeds_only_new_artist_public_data(self):
         db.init_db()
@@ -313,9 +319,10 @@ class TestExportAndServer(unittest.TestCase):
             self.assertIn("苏醒周边快闪", artists_raw)
 
             # Filtered ICS endpoint
-            with urllib.request.urlopen(f"{base}/api/calendar.ics?artist=zhangyuan") as r:
+            with urllib.request.urlopen(f"{base}/api/calendar.ics?artist=zhangyuan&reminder=60") as r:
                 ics_text = r.read().decode("utf-8")
             self.assertIn("BEGIN:VCALENDAR", ics_text)
+            self.assertIn("TRIGGER:-PT1H", ics_text)
         finally:
             httpd.shutdown()
             httpd.server_close()

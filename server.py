@@ -10,13 +10,13 @@ import threading
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import artists as artists_mod
 import db
+from calendar_feeds import build_ics as _build_ics
 from fetchers import run_sync
 from xhs_browser import has_login_profile, interactive_login, playwright_available
 
@@ -34,10 +34,6 @@ IMG_UA = (
 )
 
 
-def _ics_escape(val: str) -> str:
-    return (val or "").replace("\\", "\\\\").replace("\n", "\\n").replace(",", "\\,").replace(";", "\\;")
-
-
 def _safe_http_url(val: object) -> str:
     s = str(val or "").strip()
     return s if (s.startswith("https://") or s.startswith("http://")) else ""
@@ -48,43 +44,6 @@ def _redact_settings(cfg: dict) -> dict:
     clean["has_weibo_cookie"] = bool(clean.pop("weibo_cookie", ""))
     clean["has_xhs_cookie"] = bool(clean.pop("xhs_cookie", ""))
     return clean
-
-
-def _build_ics(events: list[dict], cal_name: str = "WithYUAN 日程") -> str:
-    lines = [
-        "BEGIN:VCALENDAR",
-        "VERSION:2.0",
-        "PRODID:-//WithYUAN//Schedule//CN",
-        "CALSCALE:GREGORIAN",
-        f"X-WR-CALNAME:{_ics_escape(cal_name)}",
-    ]
-    now_stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    for ev in events:
-        d = (ev.get("event_date") or "").replace("-", "")
-        if len(d) != 8:
-            continue
-        t = (ev.get("event_time") or "").replace(":", "")
-        artist_prefix = f"[{ev['artist_name']}] " if ev.get("artist_name") else ""
-        lines.append("BEGIN:VEVENT")
-        lines.append(f"UID:{ev.get('uid', ev.get('id'))}@withyuan.local")
-        lines.append(f"DTSTAMP:{now_stamp}")
-        if len(t) == 4:
-            lines.append(f"DTSTART;TZID=Asia/Shanghai:{d}T{t}00")
-        else:
-            lines.append(f"DTSTART;VALUE=DATE:{d}")
-        lines.append(f"SUMMARY:{_ics_escape(artist_prefix + (ev.get('title') or '行程'))}")
-        loc = " · ".join(p for p in [ev.get("city", ""), ev.get("venue", "")] if p)
-        if loc:
-            lines.append(f"LOCATION:{_ics_escape(loc)}")
-        desc_parts = [ev.get("description", "")]
-        if ev.get("price_info"):
-            desc_parts.append(f"票价：{ev['price_info']}")
-        if ev.get("action_url") or ev.get("source_url"):
-            desc_parts.append(f"链接：{ev.get('action_url') or ev.get('source_url')}")
-        lines.append(f"DESCRIPTION:{_ics_escape(' '.join(p for p in desc_parts if p))}")
-        lines.append("END:VEVENT")
-    lines.append("END:VCALENDAR")
-    return "\r\n".join(lines) + "\r\n"
 
 
 class WithYUANHandler(BaseHTTPRequestHandler):
@@ -209,11 +168,13 @@ class WithYUANHandler(BaseHTTPRequestHandler):
             self._send_json(cfg)
             return
 
+        alarm = qs.get("reminder", [""])[0]
+        reminder = int(alarm) if alarm in ("10", "60", "1440") else 0
         if path == "/api/calendar.ics":
             group = qs.get("group", [""])[0]
             artist = qs.get("artist", [""])[0]
             events = db.list_events(group=group, artist_id=artist)
-            ics = _build_ics(events)
+            ics = _build_ics(events, reminder=reminder)
             raw = ics.encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/calendar; charset=utf-8")
@@ -228,7 +189,7 @@ class WithYUANHandler(BaseHTTPRequestHandler):
             if len(parts) == 4 and parts[2].isdigit():
                 ev = db.get_event(int(parts[2]))
                 if ev:
-                    ics = _build_ics([ev])
+                    ics = _build_ics([ev], reminder=reminder)
                     raw = ics.encode("utf-8")
                     self.send_response(200)
                     self.send_header("Content-Type", "text/calendar; charset=utf-8")

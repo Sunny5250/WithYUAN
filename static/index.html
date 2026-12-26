@@ -3,24 +3,30 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#faf9f6" />
+  <meta name="theme-color" content="#faf9f6" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#111c2b" media="(prefers-color-scheme: dark)" />
   <meta name="description" content="查看 0713 再就业男团、十个勤天、黄子弘凡、虞书欣、田曦薇和毛晓彤的演出、开票与周边动态，收藏喜欢的日程。" />
   <title>WithYUAN · 演出与活动日程</title>
   <link rel="icon" type="image/svg+xml" href="./logo-daidai.svg" />
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./social.css" />
+  <link rel="stylesheet" href="./subscriptions.css" />
+  <link rel="stylesheet" href="./hub.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="container topbar-inner">
-      <a href="#schedule" class="brand" id="brandLink" aria-label="WithYUAN 首页">
+      <a href="#home" class="brand" id="brandLink" aria-label="WithYUAN 首页">
         <img src="./logo-daidai.svg" alt="" width="40" height="40" />
         <span>WithYUAN<small class="sync-stamp" id="syncStampMobile"></small></span>
       </a>
       <nav class="nav-tabs" aria-label="主导航">
-        <a href="#schedule" data-view="schedule" aria-current="page"><i data-icon="list"></i>日程</a>
+        <a href="#schedule" data-view="schedule"><i data-icon="list"></i>日程</a>
         <a href="#feed" data-view="feed"><i data-icon="radio"></i>动态</a>
+        <a href="#tickets" data-view="tickets"><i data-icon="ticket"></i>票务</a>
         <a href="#calendar" data-view="calendar"><i data-icon="calendar"></i>日历</a>
         <a href="#accounts" data-view="accounts"><i data-icon="users"></i>账号</a>
+        <a href="#home" data-view="home" aria-current="page"><i data-icon="heart"></i>我的</a>
       </nav>
       <div class="topbar-actions">
         <button class="icon-btn" id="mobileSearch" aria-label="搜索" aria-expanded="false" aria-controls="searchBox"><i data-icon="search"></i></button>
@@ -37,7 +43,7 @@
   </header>
 
   <main class="container">
-    <div class="roster-bar">
+    <div class="roster-bar" id="rosterBar">
       <div class="group-tabs" id="groupFilters" role="group" aria-label="团体与艺人">
         <button data-group="全部" aria-pressed="true">全部</button>
         <button data-group="0713"><span class="dot"></span>0713<span class="group-long">再就业男团</span></button>
@@ -47,17 +53,21 @@
       <button id="chooseMember" title="选择艺人" aria-label="选择艺人" class="tool-btn" aria-haspopup="dialog">
         <i data-icon="users"></i><span id="memberLabel">全部成员</span><i data-icon="chevronDown"></i>
       </button>
-      <button id="starredOnlyBtn" class="tool-btn" aria-label="只看星标" title="只看星标" aria-pressed="false">
-        <i data-icon="star"></i><span>只看星标</span>
+      <button id="starredOnlyBtn" class="tool-btn" aria-label="只看关注" title="只看关注" aria-pressed="false">
+        <i data-icon="star"></i><span>只看关注</span>
       </button>
       <span class="sync-stamp" id="syncStampTop"></span>
     </div>
 
     <div id="soloFilters" role="group" aria-label="个人艺人" hidden></div>
+    <div id="artistContext" hidden></div>
     <div id="loading" class="empty-state" role="status">正在加载日程…</div>
     <noscript>请启用 JavaScript 查看日程</noscript>
 
     <div id="views" hidden>
+      <section class="view" id="view-home" aria-label="我的关注" hidden></section>
+      <section class="view" id="view-profile" aria-label="艺人主页" hidden></section>
+      <section class="view" id="view-tickets" aria-label="票务中心" hidden></section>
       <section class="view" id="view-schedule" aria-label="日程">
         <div id="spotlightMount"></div>
         <div class="schedule-layout">
@@ -80,7 +90,7 @@
             <div id="miniCalendar"></div>
             <section class="favorites">
               <div class="section-header">
-                <h2><i data-icon="star"></i>我的星标</h2>
+                <h2><i data-icon="star"></i>我的关注</h2>
                 <button class="text-link" id="manageStars">管理</button>
               </div>
               <div id="favoriteMembers"></div>
@@ -131,6 +141,7 @@
             <div class="aside-head">
               <h3 id="calendarSideTitle">本月日程</h3>
               <div class="aside-ics-links">
+                <button class="text-link" id="subscribeBtn">订阅日历</button>
                 <button class="text-link" id="exportFilteredIcsBtn">导出本月</button>
                 <button class="text-link" id="exportAllIcsBtn">导出全部</button>
               </div>
@@ -348,6 +359,9 @@
   <script src="./schedule.js"></script>
   <script src="./feed.js"></script>
   <script src="./settings.js"></script>
+  <script src="./subscriptions.js"></script>
+  <script src="./tickets.js"></script>
+  <script src="./hub.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

@@ -199,12 +199,18 @@ def update_artist_settings(
 
 def public_artists_payload(path: Path | None = None) -> list[dict]:
     """Return sanitized artist registry safe for static site-data.json export."""
+    from music_catalog import cached_works
+
+    roster = load_artists(path)
+    works = cached_works(roster)
     out = []
-    for ent in load_artists(path):
+    for ent in roster:
         out.append(
             {
                 "id": ent["id"],
                 "name": ent["name"],
+                "avatar_url": ent.get("avatar_url", ""),
+                "works": works.get(ent["id"], []),
                 "group": ent["group"],
                 "group_label": ent["group_label"],
                 "is_group": bool(ent.get("is_group", False)),

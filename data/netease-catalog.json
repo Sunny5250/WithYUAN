@@ -1,0 +1,822 @@
+{
+  "checked_at": "2026-12-26",
+  "artists": {
+    "10695": {
+      "artist": {
+        "id": 10695,
+        "name": "张远"
+      },
+      "hotAlbums": [
+        {
+          "id": 409407653,
+          "name": "《十万狂花入梦来》影视原声大碟",
+          "type": "专辑",
+          "publishTime": 1795363200000,
+          "picUrl": "https://p2.music.126.net/SF5st0Af-3l7tHF0i6DAEQ==/109951174299576008.jpg"
+        },
+        {
+          "id": 408815088,
+          "name": "牡丹亭",
+          "type": "Single",
+          "publishTime": 1794326400000,
+          "picUrl": "https://p2.music.126.net/RZ6XVZyu6Wl0Y4TXCHN1uA==/109951174254869725.jpg"
+        },
+        {
+          "id": 407845757,
+          "name": "尚公主 影视原声带",
+          "type": "专辑",
+          "publishTime": 1793721600000,
+          "picUrl": "https://p2.music.126.net/c1UhQSSeJ6W1VVHClJWZtw==/109951174225299626.jpg"
+        },
+        {
+          "id": 404243200,
+          "name": "面目全非",
+          "type": "Single",
+          "publishTime": 1792598400000,
+          "picUrl": "https://p2.music.126.net/UawlDEAxFKQF27Zk7lxuzg==/109951174116617076.jpg"
+        },
+        {
+          "id": 404790956,
+          "name": "你是故事的起因",
+          "type": "Single",
+          "publishTime": 1792252800000,
+          "picUrl": "https://p2.music.126.net/4Ls4Es0UMI838GDQCrh0Cg==/109951174135459415.jpg"
+        }
+      ]
+    },
+    "4938": {
+      "artist": {
+        "id": 4938,
+        "name": "苏醒"
+      },
+      "hotAlbums": [
+        {
+          "id": 414662055,
+          "name": "情歌而已",
+          "type": "专辑",
+          "publishTime": 1796918400000,
+          "picUrl": "https://p1.music.126.net/QIGmabK3ooEtcmerokPbng==/109951174429835803.jpg"
+        },
+        {
+          "id": 414429565,
+          "name": "身份 (你是我动了心却不能在一起的人)",
+          "type": "Single",
+          "publishTime": 1796918400000,
+          "picUrl": "https://p1.music.126.net/euq6ALqBV1HVzxS_i_uU1g==/109951174423735964.jpg"
+        },
+        {
+          "id": 406902829,
+          "name": "时光里的对答",
+          "type": "Single",
+          "publishTime": 1793462400000,
+          "picUrl": "https://p1.music.126.net/sIea-6lycGF0jv1kgzvaSQ==/109951174195172314.jpg"
+        },
+        {
+          "id": 387176792,
+          "name": "Time Reader",
+          "type": "Single",
+          "publishTime": 1784044800000,
+          "picUrl": "https://p1.music.126.net/5X0VCFkDh3Prq2J1f4NqGg==/109951173563542717.jpg"
+        },
+        {
+          "id": 352135660,
+          "name": "海角",
+          "type": "Single",
+          "publishTime": 1762099200000,
+          "picUrl": "https://p1.music.126.net/5MQeIEt8-m5j7OuRKMoOsw==/109951172350296081.jpg"
+        }
+      ]
+    },
+    "3793": {
+      "artist": {
+        "id": 3793,
+        "name": "陆虎"
+      },
+      "hotAlbums": [
+        {
+          "id": 404641541,
+          "name": "我还在树下等一个人",
+          "type": "Single",
+          "publishTime": 1792512000000,
+          "picUrl": "https://p2.music.126.net/ZKxuI7YWk9A9Kg0pd8DEEw==/109951174130664879.jpg"
+        },
+        {
+          "id": 395685120,
+          "name": "香格里拉",
+          "type": "Single",
+          "publishTime": 1788364800000,
+          "picUrl": "https://p2.music.126.net/dZPtXl5RcKdiXHKliZ5Bfw==/109951173864077100.jpg"
+        },
+        {
+          "id": 385509935,
+          "name": "夏天的味道",
+          "type": "Single",
+          "publishTime": 1783612800000,
+          "picUrl": "https://p2.music.126.net/ho2Z6IkHsiYAD_L8z8svgw==/109951173514780716.jpg"
+        },
+        {
+          "id": 372215665,
+          "name": "就当搁浅是靠岸",
+          "type": "Single",
+          "publishTime": 1777132800000,
+          "picUrl": "https://p2.music.126.net/FOFvpqS0CbEDP9VAxc4mIA==/109951173098631805.jpg"
+        },
+        {
+          "id": 367131933,
+          "name": "拨浪鼓",
+          "type": "Single",
+          "publishTime": 1774540800000,
+          "picUrl": "https://p2.music.126.net/bVnwUU4mIBIVCoVvgTBFOw==/109951172913807919.jpg"
+        }
+      ]
+    },
+    "2124": {
+      "artist": {
+        "id": 2124,
+        "name": "陈楚生"
+      },
+      "hotAlbums": [
+        {
+          "id": 406090210,
+          "name": "愿世界和平",
+          "type": "Single",
+          "publishTime": 1793030400000,
+          "picUrl": "https://p1.music.126.net/PSu8F0HpkKtye8BPWo7fug==/109951174174644682.jpg"
+        },
+        {
+          "id": 398939593,
+          "name": "失温拥抱",
+          "type": "Single",
+          "publishTime": 1789833600000,
+          "picUrl": "https://p1.music.126.net/_m-8DSV4VnAeNnPWkOpn0A==/109951173955549360.jpg"
+        },
+        {
+          "id": 379554167,
+          "name": "荒芜之境",
+          "type": "专辑",
+          "publishTime": 1780977600000,
+          "picUrl": "https://p1.music.126.net/BAlh563Nne-u4RMaVMCYOA==/109951174398791206.jpg"
+        },
+        {
+          "id": 358533565,
+          "name": "空中怪车事件",
+          "type": "Single",
+          "publishTime": 1768492800000,
+          "picUrl": "https://p1.music.126.net/oJthcdw6UD8U_c6DHMoO-Q==/109951172596862666.jpg"
+        },
+        {
+          "id": 355373944,
+          "name": "长安二十四计 影视原声带",
+          "type": "专辑",
+          "publishTime": 1766073600000,
+          "picUrl": "https://p1.music.126.net/8Pv7kWT50LCY1njNFLLKsg==/109951172459680030.jpg"
+        }
+      ]
+    },
+    "5370": {
+      "artist": {
+        "id": 5370,
+        "name": "王栎鑫"
+      },
+      "hotAlbums": [
+        {
+          "id": 404790933,
+          "name": "一吻月光",
+          "type": "Single",
+          "publishTime": 1792339200000,
+          "picUrl": "https://p2.music.126.net/GC-ov_Ww2_JkI5uNhg6G6Q==/109951174135448321.jpg"
+        },
+        {
+          "id": 401150628,
+          "name": "潮",
+          "type": "Single",
+          "publishTime": 1791043200000,
+          "picUrl": "https://p2.music.126.net/9StYE4V01jYob3ZLMAzJog==/109951174022874514.jpg"
+        },
+        {
+          "id": 401150730,
+          "name": "我们一家",
+          "type": "专辑",
+          "publishTime": 1790870400000,
+          "picUrl": "https://p2.music.126.net/MVX0Z_wUW7nP4EczkmPTbw==/109951174022871374.jpg"
+        },
+        {
+          "id": 398809415,
+          "name": "Like That",
+          "type": "Single",
+          "publishTime": 1789747200000,
+          "picUrl": "https://p2.music.126.net/87w7X-QH4UcpQM6zrgAUwg==/109951173951297619.jpg"
+        },
+        {
+          "id": 391792614,
+          "name": "傻鱼",
+          "type": "Single",
+          "publishTime": 1786377600000,
+          "picUrl": "https://p2.music.126.net/E8ZgzHT_2qQt63q2eV-9Aw==/109951173727416122.jpg"
+        }
+      ]
+    },
+    "5518": {
+      "artist": {
+        "id": 5518,
+        "name": "王铮亮"
+      },
+      "hotAlbums": [
+        {
+          "id": 407854971,
+          "name": "Side By Side",
+          "type": "Single",
+          "publishTime": 1794326400000,
+          "picUrl": "https://p1.music.126.net/ToZmefCONyPgr7J_UIhk-Q==/109951174225391214.jpg"
+        },
+        {
+          "id": 392203656,
+          "name": "时间的答案",
+          "type": "Single",
+          "publishTime": 1786464000000,
+          "picUrl": "https://p1.music.126.net/AuT5CeBRxrgo3EiacTtL8w==/109951173740425616.jpg"
+        },
+        {
+          "id": 384338796,
+          "name": "战旗向党旗报告",
+          "type": "Single",
+          "publishTime": 1782835200000,
+          "picUrl": "https://p2.music.126.net/I16Fud6QKLspoS9ik-Z5UA==/109951173482917565.jpg"
+        },
+        {
+          "id": 381171832,
+          "name": "亲爱的你，好久不见",
+          "type": "Single",
+          "publishTime": 1781193600000,
+          "picUrl": "https://p2.music.126.net/CYb8tLnKv0PbsFlBufTAmQ==/109951173367555059.jpg"
+        },
+        {
+          "id": 377003944,
+          "name": "无恙",
+          "type": "专辑",
+          "publishTime": 1779292800000,
+          "picUrl": "https://p2.music.126.net/0vx9pVQImU8GVV0w11Y3bA==/109951173241276140.jpg"
+        }
+      ]
+    },
+    "57031080": {
+      "artist": {
+        "id": 57031080,
+        "name": "十个勤天"
+      },
+      "hotAlbums": [
+        {
+          "id": 352448665,
+          "name": "起舞吧",
+          "type": "Single",
+          "publishTime": 1764432000000,
+          "picUrl": "https://p2.music.126.net/Ojb6nc-j6iwTA6CyNp_xrA==/109951172360283552.jpg"
+        },
+        {
+          "id": 289020631,
+          "name": "万里长歌",
+          "type": "专辑",
+          "publishTime": 1760889600000,
+          "picUrl": "https://p2.music.126.net/vo-NTrBqrV5M6DwbLyco2g==/109951172174663595.jpg"
+        },
+        {
+          "id": 280659701,
+          "name": "定风波 影视原声带",
+          "type": "专辑",
+          "publishTime": 1754409600000,
+          "picUrl": "https://p1.music.126.net/UZ8QwyFIZPdfaQoBMMrg1w==/109951171780091355.jpg"
+        },
+        {
+          "id": 252570224,
+          "name": "We Higher",
+          "type": "Single",
+          "publishTime": 1730908800000,
+          "picUrl": "https://p1.music.126.net/e9MlNFaP5bJSiA8TwMj1pA==/109951170104460991.jpg"
+        },
+        {
+          "id": 250202387,
+          "name": "展开一天",
+          "type": "专辑",
+          "publishTime": 1725811200000,
+          "picUrl": "https://p1.music.126.net/VJxGatEaTFieE2BjpkYGvw==/109951170029285253.jpg"
+        }
+      ]
+    },
+    "1038352": {
+      "artist": {
+        "id": 1038352,
+        "name": "蒋敦豪"
+      },
+      "hotAlbums": [
+        {
+          "id": 617309727,
+          "name": "蔚蓝新生 (《第八届海南岛国际电影节闭幕式暨颁奖典礼》Live版)",
+          "type": "Single",
+          "publishTime": 1797523200000,
+          "picUrl": "https://p1.music.126.net/DcnLty48ZQ9WvNwmhoYhbw==/109951174513751478.jpg"
+        },
+        {
+          "id": 401347267,
+          "name": "立潮头",
+          "type": "Single",
+          "publishTime": 1790784000000,
+          "picUrl": "https://p1.music.126.net/FfUcdZcTC5RMsGXAeWboYg==/109951174027820826.jpg"
+        },
+        {
+          "id": 380684854,
+          "name": "每天都是一首歌 张海宁歌词作品选（2011—2026）",
+          "type": "专辑",
+          "publishTime": 1781020800000,
+          "picUrl": "https://p1.music.126.net/_vuUh_i8lpXMnUFhSUlVkw==/109951173353712919.jpg"
+        },
+        {
+          "id": 377701532,
+          "name": "我爱你推广大使",
+          "type": "Single",
+          "publishTime": 1779292800000,
+          "picUrl": "https://p1.music.126.net/_iL1KZP-BMiEMeXvYWO33w==/109951173259914893.jpg"
+        },
+        {
+          "id": 364259930,
+          "name": "蒸蒸日上",
+          "type": "Single",
+          "publishTime": 1772467200000,
+          "picUrl": "https://p1.music.126.net/Y22HuPWa10Y2S5_9Brqp6w==/109951172826291637.jpg"
+        }
+      ]
+    },
+    "14588764": {
+      "artist": {
+        "id": 14588764,
+        "name": "鹭卓"
+      },
+      "hotAlbums": [
+        {
+          "id": 404781687,
+          "name": "家书1936",
+          "type": "Single",
+          "publishTime": 1792425600000,
+          "picUrl": "https://p1.music.126.net/Mgr67q6DbR43mwRpqbHbdg==/109951174135101661.jpg"
+        },
+        {
+          "id": 404306444,
+          "name": "ALL IN ALL",
+          "type": "专辑",
+          "publishTime": 1792080000000,
+          "picUrl": "https://p1.music.126.net/8KIRxa18C_phXCFb-IydQQ==/109951174117910399.jpg"
+        },
+        {
+          "id": 387021506,
+          "name": "选择题",
+          "type": "Single",
+          "publishTime": 1783872000000,
+          "picUrl": "https://p1.music.126.net/ODK8WEodKBCP4kf00sj-nw==/109951173558995363.jpg"
+        },
+        {
+          "id": 377326642,
+          "name": "All Eyes On Me",
+          "type": "Single",
+          "publishTime": 1779206400000,
+          "picUrl": "https://p1.music.126.net/aAuYMNhbS4R1JhM_szHb3Q==/109951173249227580.jpg"
+        },
+        {
+          "id": 375355102,
+          "name": "无声电影",
+          "type": "Single",
+          "publishTime": 1778256000000,
+          "picUrl": "https://p1.music.126.net/kUCC_pLCUzqnDnJE0XEqbw==/109951173193310871.jpg"
+        }
+      ]
+    },
+    "61409330": {
+      "artist": {
+        "id": 61409330,
+        "name": "李耕耘"
+      },
+      "hotAlbums": [
+        {
+          "id": 617314183,
+          "name": "失忆",
+          "type": "Single",
+          "publishTime": 1797782400000,
+          "picUrl": "https://p1.music.126.net/EAkFj-v8w2JhjKBx4ezBxQ==/109951174513824832.jpg"
+        },
+        {
+          "id": 387384815,
+          "name": "幸福的习惯",
+          "type": "Single",
+          "publishTime": 1784217600000,
+          "picUrl": "https://p1.music.126.net/gBLmAfdX-lUgOn9AIjiqag==/109951173569690429.jpg"
+        },
+        {
+          "id": 387382893,
+          "name": "营业时间",
+          "type": "Single",
+          "publishTime": 1784217600000,
+          "picUrl": "https://p1.music.126.net/evS8YK7KuFcBuxv9CEu3cA==/109951173569662663.jpg"
+        },
+        {
+          "id": 382997183,
+          "name": "何必",
+          "type": "Single",
+          "publishTime": 1782230400000,
+          "picUrl": "https://p1.music.126.net/i2gGNJbfWe9-4MZr_hicwA==/109951173439044882.jpg"
+        },
+        {
+          "id": 289020631,
+          "name": "万里长歌",
+          "type": "专辑",
+          "publishTime": 1760889600000,
+          "picUrl": "https://p1.music.126.net/vo-NTrBqrV5M6DwbLyco2g==/109951172174663595.jpg"
+        }
+      ]
+    },
+    "11999036": {
+      "artist": {
+        "id": 11999036,
+        "name": "李昊"
+      },
+      "hotAlbums": [
+        {
+          "id": 415569260,
+          "name": "Snow",
+          "type": "Single",
+          "publishTime": 1797696000000,
+          "picUrl": "https://p2.music.126.net/pElnmTUIYfKZ2YM_f1PkUw==/109951174461027169.jpg"
+        },
+        {
+          "id": 409023058,
+          "name": "The Prince of BAOBAO",
+          "type": "Single",
+          "publishTime": 1795017600000,
+          "picUrl": "https://p2.music.126.net/BaK4A46Cv5gXbwsoqdfZ9g==/109951174260128579.jpg"
+        },
+        {
+          "id": 398584725,
+          "name": "Lost In Time",
+          "type": "Single",
+          "publishTime": 1790179200000,
+          "picUrl": "https://p2.music.126.net/1fH6h2nxAhRwq48yNgO-KA==/109951173946073470.jpg"
+        },
+        {
+          "id": 394595649,
+          "name": "异形",
+          "type": "Single",
+          "publishTime": 1788192000000,
+          "picUrl": "https://p2.music.126.net/1ymRJl91Y8VZf_HfyHEzMA==/109951173869395980.jpg"
+        },
+        {
+          "id": 388303694,
+          "name": "You Are",
+          "type": "Single",
+          "publishTime": 1785340800000,
+          "picUrl": "https://p2.music.126.net/Ytk3258MwNQ1AMKPy6dXWw==/109951173609311279.jpg"
+        }
+      ]
+    },
+    "62232940": {
+      "artist": {
+        "id": 62232940,
+        "name": "赵一博"
+      },
+      "hotAlbums": [
+        {
+          "id": 407644610,
+          "name": "启程曲",
+          "type": "Single",
+          "publishTime": 1793894400000,
+          "picUrl": "https://p2.music.126.net/-1gAyDV0IYPSmBe2fz2v3g==/109951174230344692.jpg"
+        },
+        {
+          "id": 404940631,
+          "name": "停机前的独白",
+          "type": "Single",
+          "publishTime": 1792598400000,
+          "picUrl": "https://p2.music.126.net/IYOklP1lwglj67XjLP2ZRQ==/109951174140017168.jpg"
+        },
+        {
+          "id": 398425629,
+          "name": "迷雾派对",
+          "type": "Single",
+          "publishTime": 1790006400000,
+          "picUrl": "https://p2.music.126.net/cbXT-9tbTg5r_W7A8smqvg==/109951173972241878.jpg"
+        },
+        {
+          "id": 288753044,
+          "name": "等一个晴天",
+          "type": "Single",
+          "publishTime": 1766851200000,
+          "picUrl": "https://p2.music.126.net/_CiLbyhgbzCmuslJ0T61gg==/109951172495098581.jpg"
+        },
+        {
+          "id": 288754834,
+          "name": "想要在你生日为你奔赴几万里",
+          "type": "Single",
+          "publishTime": 1762358400000,
+          "picUrl": "https://p2.music.126.net/CEjMR8H7K1XmH_dxnBp1MQ==/109951172241059633.jpg"
+        }
+      ]
+    },
+    "14930036": {
+      "artist": {
+        "id": 14930036,
+        "name": "卓沅"
+      },
+      "hotAlbums": [
+        {
+          "id": 399694593,
+          "name": "思念的月",
+          "type": "Single",
+          "publishTime": 1790956800000,
+          "picUrl": "https://p1.music.126.net/dpJHUSxfNdFK0IMnnFPhnA==/109951173976979841.jpg"
+        },
+        {
+          "id": 398622404,
+          "name": "思念的月",
+          "type": "Single",
+          "publishTime": 1790265600000,
+          "picUrl": "https://p1.music.126.net/lLqwPRszaB1Gf1acctkdlg==/109951173972087804.jpg"
+        },
+        {
+          "id": 384481188,
+          "name": "破云端",
+          "type": "Single",
+          "publishTime": 1783094400000,
+          "picUrl": "https://p1.music.126.net/BElwijeYTAiZylg0RwLliA==/109951173483015859.jpg"
+        },
+        {
+          "id": 383205385,
+          "name": "长大",
+          "type": "Single",
+          "publishTime": 1781971200000,
+          "picUrl": "https://p1.music.126.net/HKQBmQg-HlcaTZgVjHd22w==/109951173444288006.jpg"
+        },
+        {
+          "id": 382196756,
+          "name": "相遇",
+          "type": "Single",
+          "publishTime": 1781539200000,
+          "picUrl": "https://p1.music.126.net/mlC42IkGy5_dOvpyT2xScA==/109951173408008687.jpg"
+        }
+      ]
+    },
+    "58810912": {
+      "artist": {
+        "id": 58810912,
+        "name": "赵小童"
+      },
+      "hotAlbums": [
+        {
+          "id": 406948414,
+          "name": "美美美",
+          "type": "Single",
+          "publishTime": 1793376000000,
+          "picUrl": "https://p1.music.126.net/EmvwGE3guxhns_dfOSFztw==/109951174196437327.jpg"
+        },
+        {
+          "id": 404112260,
+          "name": "成何体统",
+          "type": "Single",
+          "publishTime": 1792080000000,
+          "picUrl": "https://p2.music.126.net/yb0fQquTCthXSgTvL41b9A==/109951174112472406.jpg"
+        },
+        {
+          "id": 400638282,
+          "name": "我真六",
+          "type": "Single",
+          "publishTime": 1790352000000,
+          "picUrl": "https://p2.music.126.net/it7CTQhmLZAZ41XxgIbM2w==/109951174004623314.jpg"
+        },
+        {
+          "id": 394810447,
+          "name": "当我们一起走过",
+          "type": "Single",
+          "publishTime": 1787726056000,
+          "picUrl": "https://p2.music.126.net/g-uzFV9xgK0VBnx-RSlDlQ==/109951173848926936.jpg"
+        },
+        {
+          "id": 355375456,
+          "name": "你真棒 (feat.赵小童)",
+          "type": "Single",
+          "publishTime": 1766160000000,
+          "picUrl": "https://p2.music.126.net/tA6maX7QsYA5FGhKXJZJMA==/109951172459684103.jpg"
+        }
+      ]
+    },
+    "58441001": {
+      "artist": {
+        "id": 58441001,
+        "name": "何浩楠"
+      },
+      "hotAlbums": [
+        {
+          "id": 398427806,
+          "name": "HE",
+          "type": "Single",
+          "publishTime": 1789401600000,
+          "picUrl": "https://p2.music.126.net/vNkuNTGt8OVHbBoJEkNwVA==/109951173941955544.jpg"
+        },
+        {
+          "id": 382365971,
+          "name": "就这样",
+          "type": "Single",
+          "publishTime": 1781712000000,
+          "picUrl": "https://p2.music.126.net/jQ801KxR7wdZOz-XJholyw==/109951173414083993.jpg"
+        },
+        {
+          "id": 378183595,
+          "name": "罪无可逃",
+          "type": "Single",
+          "publishTime": 1779465600000,
+          "picUrl": "https://p2.music.126.net/JJYzD8O4EvCQD-3YGyjV3g==/109951173276550844.jpg"
+        },
+        {
+          "id": 376443687,
+          "name": "晚安",
+          "type": "Single",
+          "publishTime": 1779120000000,
+          "picUrl": "https://p2.music.126.net/2HbWfLYvcDOhXgaX5-hS4w==/109951173223065613.jpg"
+        },
+        {
+          "id": 372783085,
+          "name": "HOLDOUMEN",
+          "type": "Single",
+          "publishTime": 1777132800000,
+          "picUrl": "https://p2.music.126.net/-jS3VEDm9tj1xmPxjDj8WA==/109951173108624750.jpg"
+        }
+      ]
+    },
+    "58884305": {
+      "artist": {
+        "id": 58884305,
+        "name": "陈少熙"
+      },
+      "hotAlbums": [
+        {
+          "id": 401150628,
+          "name": "潮",
+          "type": "Single",
+          "publishTime": 1791043200000,
+          "picUrl": "https://p1.music.126.net/9StYE4V01jYob3ZLMAzJog==/109951174022874514.jpg"
+        },
+        {
+          "id": 401150730,
+          "name": "我们一家",
+          "type": "专辑",
+          "publishTime": 1790870400000,
+          "picUrl": "https://p1.music.126.net/MVX0Z_wUW7nP4EczkmPTbw==/109951174022871374.jpg"
+        },
+        {
+          "id": 389425559,
+          "name": "花落花",
+          "type": "Single",
+          "publishTime": 1785254400000,
+          "picUrl": "https://p1.music.126.net/qI_EScJv74EVlyulMW3jXg==/109951173651178197.jpg"
+        },
+        {
+          "id": 368514615,
+          "name": "夏夜美梦",
+          "type": "EP",
+          "publishTime": 1774800000000,
+          "picUrl": "https://p1.music.126.net/TwzRzuJgdDnr6B3lund_hw==/109951172968794291.jpg"
+        },
+        {
+          "id": 354398334,
+          "name": "偏偏遇到你",
+          "type": "Single",
+          "publishTime": 1765468800000,
+          "picUrl": "https://p1.music.126.net/tqpTHo2M9dn179zdYw1m8w==/109951172419137312.jpg"
+        }
+      ]
+    },
+    "33582671": {
+      "artist": {
+        "id": 33582671,
+        "name": "王一珩OneSD"
+      },
+      "hotAlbums": [
+        {
+          "id": 382365971,
+          "name": "就这样",
+          "type": "Single",
+          "publishTime": 1781712000000,
+          "picUrl": "https://p2.music.126.net/jQ801KxR7wdZOz-XJholyw==/109951173414083993.jpg"
+        },
+        {
+          "id": 372845222,
+          "name": "氛围灯",
+          "type": "Single",
+          "publishTime": 1777132800000,
+          "picUrl": "https://p2.music.126.net/UHoRLXokytzOrDA58PXA6w==/109951173118766230.jpg"
+        },
+        {
+          "id": 364631381,
+          "name": "赶路的少年 (Live)",
+          "type": "Single",
+          "publishTime": 1772726400000,
+          "picUrl": "https://p2.music.126.net/iOxiTyqXTl1XFsVCDVq3IQ==/109951174398700018.jpg"
+        },
+        {
+          "id": 361501326,
+          "name": "再等等",
+          "type": "Single",
+          "publishTime": 1771516800000,
+          "picUrl": "https://p2.music.126.net/kqnHz9DdekIWkrlxTwy70w==/109951174393597554.jpg"
+        },
+        {
+          "id": 358990191,
+          "name": "爱不冲动",
+          "type": "Single",
+          "publishTime": 1769097600000,
+          "picUrl": "https://p2.music.126.net/d2H4aiVOfL-tO_HpLr8aNg==/109951172619145919.jpg"
+        }
+      ]
+    },
+    "34862670": {
+      "artist": {
+        "id": 34862670,
+        "name": "黄子弘凡"
+      },
+      "hotAlbums": [
+        {
+          "id": 409002467,
+          "name": "去云上",
+          "type": "Single",
+          "publishTime": 1794240000000,
+          "picUrl": "https://p1.music.126.net/CYGfJ2zYw4UZukADPjE1bA==/109951174259784742.jpg"
+        },
+        {
+          "id": 406090210,
+          "name": "愿世界和平",
+          "type": "Single",
+          "publishTime": 1793030400000,
+          "picUrl": "https://p1.music.126.net/PSu8F0HpkKtye8BPWo7fug==/109951174174644682.jpg"
+        },
+        {
+          "id": 404793065,
+          "name": "光芒",
+          "type": "Single",
+          "publishTime": 1792166400000,
+          "picUrl": "https://p1.music.126.net/axg2lHSNnKQAZBIIgnaj2w==/109951174135502230.jpg"
+        },
+        {
+          "id": 400901587,
+          "name": "简述中国",
+          "type": "Single",
+          "publishTime": 1790784000000,
+          "picUrl": "https://p1.music.126.net/ir8ehsbz5t5zU_CZDLk6vQ==/109951174016954360.jpg"
+        },
+        {
+          "id": 402953454,
+          "name": "忘飞的鸽",
+          "type": "Single",
+          "publishTime": 1790265600000,
+          "picUrl": "https://p1.music.126.net/XPyhRcNg29cXx49KneUB1A==/109951174082016641.jpg"
+        }
+      ]
+    },
+    "31468621": {
+      "artist": {
+        "id": 31468621,
+        "name": "虞书欣"
+      },
+      "hotAlbums": [
+        {
+          "id": 372446784,
+          "name": "最是人间留不住",
+          "type": "Single",
+          "publishTime": 1776700800000,
+          "picUrl": "https://p2.music.126.net/frX7U97KB3JDOYZPOLUvlg==/109951173103637758.jpg"
+        },
+        {
+          "id": 361907587,
+          "name": "Would You Like That",
+          "type": "Single",
+          "publishTime": 1770825600000,
+          "picUrl": "https://p1.music.126.net/arB38ptq6ynJY3ATL2aXvQ==/109951172736056900.jpg"
+        },
+        {
+          "id": 354896486,
+          "name": "双轨 影视原声带",
+          "type": "专辑",
+          "publishTime": 1765814400000,
+          "picUrl": "https://p1.music.126.net/MAWO4uNhtTIbrzl2CsHGNg==/109951172445292232.jpg"
+        },
+        {
+          "id": 348387124,
+          "name": "梦时",
+          "type": "Single",
+          "publishTime": 1761926400000,
+          "picUrl": "https://p1.music.126.net/uPr6nz0HsgBtKEdVx1gfgA==/109951172208431028.jpg"
+        },
+        {
+          "id": 257283472,
+          "name": "永夜星河 影视原声大碟",
+          "type": "专辑",
+          "publishTime": 1734451200000,
+          "picUrl": "https://p1.music.126.net/uLschGX3lzARXbtLGTbBsw==/109951170278476537.jpg"
+        }
+      ]
+    }
+  }
+}

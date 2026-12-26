@@ -4,7 +4,7 @@ const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { createContext, Script, runInContext } = require("node:vm");
 
-const scripts = ["calendar", "accounts", "schedule", "feed", "settings", "app"].map((name) => {
+const scripts = ["calendar", "accounts", "schedule", "feed", "settings", "subscriptions", "tickets", "hub", "app"].map((name) => {
   const filename = join(__dirname, "../static", name + ".js");
   return new Script(readFileSync(filename, "utf8"), { filename });
 });
@@ -273,4 +273,54 @@ test("background checks wait for idle, run once and leave an open dialog untouch
   app.document.querySelector = () => null;
   app.checkForUpdates();
   assert.equal(checks, 1);
+});
+test("countdowns use Beijing sale times and never count down to a Maoyan performance", () => {
+  const { ticketGroup, saleEpoch, ticketCountdown, saleTime, isTicket } = frontend();
+  const ev = { event_date: "2026-12-29", event_time: "11:16", category: "开票", source_platform: "票务" };
+  const now = Date.parse("2026-12-28T03:15:59Z");
+  assert.equal(ticketGroup(ev, now), "即将开票");
+  assert.equal(ticketCountdown(saleEpoch(ev), now), "1 天 00:00:01");
+  assert.equal(ticketGroup(ev, saleEpoch(ev)), "其他");
+  assert.equal(saleTime({...ev, event_time: "24:60"}), "");
+  assert.equal(saleTime({...ev, source_platform: "猫眼"}), "");
+  assert.equal(ticketGroup({...ev, sale_status: "已延期"}, now), "其他");
+  assert.equal(ticketGroup({...ev, sale_status: "已售罄"}, now), "缺货登记");
+  assert.equal(ticketGroup({...ev, sale_status: "售票中"}, saleEpoch(ev)), "售票中");
+  assert.equal(isTicket({category:"周边预售", sale_status:"预售中"}), false);
+});
+
+test("a standalone presale can show the announced performance without changing either time", () => {
+  const { ticketPerformance, ticketCard, state } = frontend();
+  const sale = { artist_id:"a", artist_name:"艺人", city:"广州", event_date:"2026-12-29", event_time:"11:16",
+    title:"艺人「K.E.Y」广州站 · 优先购", category:"开票", description:"「K.E.Y」2027 年 1 月 30 日 19:00 演出。" };
+  const show = {artist_id:"a", city:"广州", event_date:"2027-01-30", event_time:"19:00", category:"演出", title:"K.E.Y巡演广州站"};
+  state.events = [sale, show];
+  assert.equal(ticketPerformance(sale), show);
+  assert.match(ticketCard(sale), /优先购[\s\S]*开票 12\.29 11:16[\s\S]*演出 2027-01-30 .*19:00/);
+  for (const change of [{city:"杭州"}, {artist_id:"b"}, {event_date:"2028-01-30"}, {title:"跨年演出"}]) {
+    assert.equal(ticketPerformance(sale, [{...show, ...change}]), null);
+  }
+  assert.equal(ticketPerformance(sale, [show, {...show, event_time:"14:00"}]), null);
+});
+
+test("change records for merged announcements resolve to one visible schedule entry", () => {
+  const { initChanges, changeBadge, state } = frontend();
+  const ev = {uid:"show", related:[{uid:"post"}]};
+  initChanges([ev], [{uid:"post",kind:"补票",stamp:"2026-12-26 14:00"},{uid:"missing",kind:"新增"}]);
+  assert.equal(state.changes.length,1);
+  assert.equal(state.changes[0].event,ev);
+  assert.match(changeBadge(ev), /补票/);
+  initChanges([ev], []);
+  assert.equal(changeBadge(ev),"");
+});
+
+test("artist works deduplicates feed and catalog entries and retains nested titles", () => {
+  const { artistWorks } = frontend();
+  const artist = {id:"a", works:[{title:"《片名》原声带",url:"https://example.org/album"}]};
+  const fresh = {artist_id:"a",platform:"网易云",title:"新专辑《《片名》原声带》",url:"https://example.org/new"};
+  const works = artistWorks(artist, [fresh, {...fresh, artist_id:"b", title:"其他"}]);
+  assert.equal(works.length,1);
+  assert.equal(works[0].title, "《片名》原声带");
+  assert.equal(works[0].url,fresh.url);
+  for (const id of ["0713","tianxiwei","maoxiaotong","yushuxin"]) assert.ok(artistWorks({id},[]).length);
 });

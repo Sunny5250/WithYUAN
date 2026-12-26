@@ -14,6 +14,7 @@ Local-only on-demand source:
 from __future__ import annotations
 
 import html
+import http.client
 import json
 import re
 import ssl
@@ -27,7 +28,9 @@ from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 
 import artists as artists_mod
-from db import get_settings, make_uid, set_last_sync, upsert_event, upsert_feed
+from db import get_settings, list_feeds, make_uid, set_last_sync, upsert_event, upsert_feed
+from media_extract import enrich_feed_images, sina_post_chunks
+from music_catalog import apple_works, cached_works, netease_works, release_feeds
 from parser import (
     AMBIGUOUS_ALIASES,
     classify_category,
@@ -54,8 +57,6 @@ IMG_SRC_RE = re.compile(
     r"""(?:src|data-src)=["']((?:https?:)?//[^"']+\.(?:jpg|jpeg|png|webp)[^"']*)["']""",
     re.I,
 )
-
-SINA_DETAIL_LINK_RE = re.compile(r"""href=["']((?:https?://www\.sina\.cn)?/news/detail/\d+\.html)["']""", re.I)
 
 MAOYAN_MUSIC_CATEGORIES = {1, 3, 10}
 
@@ -162,19 +163,13 @@ def fetch_sina_media(
     if "<title>手机新浪网</title>" in page:
         return []
 
-    raw_chunks = re.split(r"(?=\b202[5-9]-\d{2}-\d{2}\s+\d{2}:\d{2}\b)", page)
-    for chunk in raw_chunks[1:16]:
+    for chunk, detail_url in sina_post_chunks(page):
         m_date = re.match(r"(202[5-9]-\d{2}-\d{2}\s+\d{2}:\d{2})", chunk)
         if not m_date:
             continue
         pub_time = m_date.group(1)
         imgs = _extract_images_from_html(chunk)
-        detail_m = SINA_DETAIL_LINK_RE.search(chunk)
-        post_url = mirror_url
-        if detail_m:
-            href = detail_m.group(1)
-            post_url = f"https://www.sina.cn{href}" if href.startswith("/") else href
-
+        post_url = detail_url or mirror_url
         plain = _strip_tags(chunk[m_date.end():])
         body = re.sub(r"\s+", " ", plain).strip()
         body = re.sub(
@@ -317,9 +312,9 @@ def _maoyan_status_info(ticket_status: int, event_date: str) -> tuple[str, str, 
     if event_date and event_date < today:
         return "已结束", "演出", 0
     if ticket_status == 1:
-        return "即将开票", "开票", 2
+        return "即将开票", "演出", 2
     if ticket_status in (2, 3):
-        return "售票中", "开票", 2
+        return "售票中", "演出", 2
     if ticket_status in (4, 12):
         return "缺货登记", "演出", 1
     return "待开票", "演出", 1
@@ -407,6 +402,10 @@ def fetch_maoyan_shows(artists: list[dict]) -> tuple[list[dict], list[dict]]:
         except Exception:
             t_status = 0
         sale_status, category, priority = _maoyan_status_info(t_status, end_date or event_date)
+        # Search gives the performance date; the sale phase and present stock are independent.
+        if sale_status == "售票中" and p.get("stockOut") is True:
+            sale_status = "缺货登记" if p.get("stockOutRegister") in (1, "1") else "已售罄"
+            priority = 1
         price_raw = str(p.get("priceRange") or "").strip()
         price_info = f"{price_raw} 元" if price_raw and "元" not in price_raw else price_raw
         detail_url = str(p.get("jumpDetailUrl") or p.get("shareLink") or f"https://show.maoyan.com/qqw#/detail/{perf_id}").strip()
@@ -485,54 +484,39 @@ def fetch_netease_releases(artist: dict, recent_days: int = 120) -> list[dict]:
         return []
     url = f"https://music.163.com/api/artist/albums/{ncm_id}?limit=5"
     time.sleep(0.35)
-    raw = _http_get(url, headers={"Referer": "https://music.163.com/"}, timeout=10)
-    data = json.loads(raw)
-    if data.get("code") not in (200, None):
-        raise RuntimeError(f"NetEase API error code {data.get('code')}")
-    albums = data.get("hotAlbums") or []
-    cutoff = datetime.now() - timedelta(days=recent_days)
-    items: list[dict] = []
+    raw = _http_get(url, headers={"Referer": "https://music.163.com/"}, timeout=5)
+    return release_feeds(artist, netease_works(artist, json.loads(raw)), recent_days)
 
-    for alb in albums:
-        pub_ms = alb.get("publishTime") or 0
-        if not pub_ms:
-            continue
-        dt = datetime.fromtimestamp(pub_ms / 1000.0)
-        if dt < cutoff:
-            continue
-        alb_id = str(alb.get("id") or "")
-        name = str(alb.get("name") or "").strip()
-        if not name:
-            continue
-        alb_type = "新专辑" if str(alb.get("type", "")).lower() == "album" else "新单曲"
-        cover = str(alb.get("picUrl") or "").strip()
-        pub_str = dt.strftime("%Y-%m-%d 00:00")
-        title = f"{artist['name']}{alb_type}《{name}》上线"
-        content = f"{artist['name']}全新音乐作品《{name}》（{alb.get('type') or '单曲'}）于 {dt.strftime('%Y-%m-%d')} 在网易云音乐上线。"
-        items.append(
-            {
-                "uid": make_uid("ncm", ncm_id, alb_id or name),
-                "platform": "网易云",
-                "category": "音乐",
-                "author": f"{artist['name']} · 网易云音乐",
-                "title": title,
-                "content": content,
-                "url": f"https://music.163.com/#/album?id={alb_id}" if alb_id else f"https://music.163.com/#/artist?id={ncm_id}",
-                "published_at": pub_str,
-                "tags": f"音乐,{alb_type}",
-                "cover_url": cover,
-                "images_json": json.dumps([cover] if cover else [], ensure_ascii=False),
-                "media_type": "音源",
-                "likes": "",
-                "group_name": artist["group"],
-                "artist_id": artist["id"],
-                "artist_name": artist["name"],
-                "artists": [artist["id"]],
-                "account_role": "音乐",
-                "priority": 1 if (datetime.now() - dt).days <= 14 else 0,
-            }
-        )
-    return items
+
+def _music_fallback(roster: list[dict], report: dict, feeds: list[dict]) -> None:
+    """Retry failed catalogs by verified Apple ID. Static works do not count as a live sync."""
+    failed = [a for a in roster if report.get("ncm-" + a["id"], {}).get("ok") is False]
+    if not failed:
+        return
+    cached = cached_works(failed)
+    # Multi-ID lookups keep the call count below the provider's request limit.
+    for i in range(0, len(failed), 4):
+        batch = failed[i:i + 4]
+        try:
+            catalogs = apple_works(batch, _http_get)
+        except (ValueError, KeyError, OSError, TypeError, AttributeError, RuntimeError, http.client.HTTPException):
+            catalogs = {}
+        for artist in batch:
+            aid = artist["id"]
+            primary = report["ncm-" + aid]
+            primary["status"] = "cached" if cached.get(aid) else "unavailable"
+            if not artist.get("apple_music_id"):
+                continue
+            secondary = report["apple-" + aid] = {"ok": False, "count": 0}
+            if aid not in catalogs:
+                continue
+            try:
+                items = release_feeds(artist, catalogs[aid])
+            except (ValueError, KeyError, TypeError):
+                continue
+            secondary.update(ok=True, count=len(items))
+            primary["status"] = "fallback"
+            feeds.extend(items)
 
 
 def _parse_rss_items(raw_xml: str, default_platform: str, source_url: str) -> list[dict]:
@@ -805,6 +789,8 @@ def run_sync(include_xhs: bool = False) -> dict:
             except Exception as e:
                 source_report[key] = {"ok": False, "count": 0, "error": str(e)}
 
+    _music_fallback(enabled_roster, source_report, collected_feeds)
+
     # 6. Local-only on-demand Xiaohongshu browser sync (never in background loop or CI)
     if include_xhs and sources.get("xhs_browser", True):
         try:
@@ -822,6 +808,8 @@ def run_sync(include_xhs: bool = False) -> dict:
         except Exception as e:
             source_report["xhs_browser"] = {"ok": False, "count": 0, "error": str(e)}
 
+    thumbnails = {row["uid"] for row in list_feeds(limit=1200) if row.get("cover_url")}
+    enrich_feed_images(collected_feeds, _http_get, MOBILE_UA, thumbnails)
     new_feeds = 0
     new_events = 0
 
@@ -832,7 +820,7 @@ def run_sync(include_xhs: bool = False) -> dict:
     for fd in collected_feeds:
         if upsert_feed(fd):
             new_feeds += 1
-        if fd.get("platform") != "猫眼":
+        if fd.get("platform") not in ("猫眼", "网易云", "Apple Music"):
             ev = extract_event_from_feed(fd, artists=roster)
             if ev and upsert_event(ev):
                 new_events += 1

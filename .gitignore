@@ -6,3 +6,6 @@ data/withyuan.db*
 data/browser_profile/
 .superpowers/
 .DS_Store
+
+# Generated on each Pages deployment
+docs/calendars/
