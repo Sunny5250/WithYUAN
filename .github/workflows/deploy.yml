@@ -25,16 +25,16 @@ jobs:
       name: sync-interval
       deployment: false
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 35
     steps:
       - run: echo "The sync-interval wait timer has elapsed."
 
   build-and-deploy:
     needs: interval
-    if: ${{ !cancelled() && (needs.interval.result == 'skipped' || needs.interval.result == 'success') }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (needs.interval.result == 'skipped' || needs.interval.result == 'success') }}
     concurrency:
       group: pages
-      cancel-in-progress: false
+      queue: max
     timeout-minutes: 12
     environment:
       name: github-pages
@@ -43,6 +43,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # A delayed run must never republish a superseded revision.
+          ref: main
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
