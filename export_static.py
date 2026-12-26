@@ -34,7 +34,7 @@ MAX_EXPORT_FEEDS = 360
 MIN_FEEDS_PER_ARTIST = 10
 
 
-def _fetch_remote_site_data() -> dict | None:
+def _fetch_remote_site_data(*, fallback: bool = True) -> dict | None:
     url = os.environ.get("PAGES_DATA_URL", DEFAULT_PAGES_DATA_URL).strip()
     if url:
         try:
@@ -50,6 +50,8 @@ def _fetch_remote_site_data() -> dict | None:
         except Exception:
             pass
 
+    if not fallback:
+        return None
     local_prev = DOCS_DATA_DIR / "site-data.json"
     if local_prev.is_file():
         try:
@@ -59,6 +61,22 @@ def _fetch_remote_site_data() -> dict | None:
         except Exception:
             pass
     return None
+
+
+def site_is_current(now: datetime) -> bool:
+    # Never let a checkout's local snapshot suppress a cloud sync. CI uses Asia/Shanghai.
+    data = _fetch_remote_site_data(fallback=False)
+    if not data or not all(isinstance(data.get(k), list) for k in ("artists", "feeds", "events")):
+        return False
+    status = data.get("sync")
+    if not isinstance(status, dict) or not status.get("sources_ok") or not status.get("fetched_total"):
+        return False
+    try:
+        last = datetime.strptime(status.get("synced_at", ""), "%Y-%m-%d %H:%M")
+    except (TypeError, ValueError):
+        return False
+    print(f"Last successful sync: {last:%Y-%m-%d %H:%M} (Asia/Shanghai)")
+    return timedelta(0) <= now - last < timedelta(minutes=25)
 
 
 def _select_bounded_events(events: list[dict]) -> list[dict]:
@@ -184,6 +202,8 @@ def export(
 
 
 if __name__ == "__main__":
+    if "--is-current" in sys.argv:
+        sys.exit(0 if site_is_current(datetime.now()) else 1)
     summary = export(
         do_sync="--sync" in sys.argv,
         include_xhs="--xhs" in sys.argv,

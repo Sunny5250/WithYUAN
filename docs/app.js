@@ -86,13 +86,17 @@ function proxyImg(url) {
   return `/api/img-proxy?url=${encodeURIComponent(image)}`;
 }
 
-function showToast(message) {
+function showToast(message, offerSync = false) {
   const toast = $("toast");
   (document.querySelector("dialog[open]") || document.body).append(toast);
-  toast.textContent = message;
+  $("toastText").textContent = message;
+  $("syncAction").hidden = !offerSync;
   toast.classList.add("is-visible");
   clearTimeout(showToast.timer);
-  showToast.timer = setTimeout(() => toast.classList.remove("is-visible"), 2600);
+  showToast.timer = setTimeout(() => {
+    toast.classList.remove("is-visible");
+    $("syncAction").hidden = true;
+  }, offerSync ? 12000 : 2600);
 }
 
 function isoDate(date) {
@@ -145,7 +149,7 @@ async function jsonRequest(url, init) {
 }
 
 // Only probe an API on loopback. Once a server is detected a failed request must not change save destinations.
-async function readData() {
+async function readData(recheck = false) {
   if (!state.isStatic) {
     const res = await fetch("/api/events");
     if (res.ok && res.headers.get("content-type")?.includes("application/json")) {
@@ -159,11 +163,35 @@ async function readData() {
     if (state.loaded || (res.status !== 404 && !res.ok)) throw new Error("API unavailable");
     state.isStatic = true;
   }
-  return jsonRequest("./data/site-data.json", { cache: "no-cache" });
+  const path = "./data/site-data.json";
+  if (!recheck) return jsonRequest(path, { cache: "no-cache" });
+  return jsonRequest(`${path}?check=${Date.now()}`, { cache: "no-store" });
+}
+
+// Published sync timestamps are in China Standard Time, regardless of the viewer's time zone.
+function syncDelayed(stamp, time = Date.now()) {
+  const synced = stamp && Date.parse(stamp.replace(" ", "T") + "+08:00");
+  return !synced || time - synced > 45 * 60000;
+}
+
+function syncLabel(stamp) {
+  return stamp ? `上次同步 ${stamp.slice(5, 16).replace("-", "/")}` : "暂无同步记录";
+}
+
+function renderSyncStamp() {
+  const stamp = state.sync.synced_at;
+  const delayed = state.isStatic && syncDelayed(stamp);
+  for (const el of document.querySelectorAll(".sync-stamp")) {
+    el.textContent = syncLabel(stamp);
+    el.title = stamp ? `${delayed ? "同步延迟 · " : ""}${stamp}${state.isStatic ? " 北京时间" : ""}` : "";
+    el.classList.toggle("is-delayed", delayed);
+  }
+  const action = state.isStatic ? "检查更新" : "立即同步";
+  $("refreshBtn").title = action;
+  $("refreshBtn").setAttribute("aria-label", action);
 }
 
 function applyData(data) {
-  if (!Array.isArray(data.events) || !Array.isArray(data.artists) || !Array.isArray(data.feeds)) throw new Error("Invalid data");
   // Keep the group headers in the same order in the filters, account list and forms.
   const order = [...document.querySelectorAll("[data-group]")].map(b => b.dataset.group);
   state.artists = [...data.artists].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
@@ -175,9 +203,8 @@ function applyData(data) {
   state.events.sort(compareEvents);
   state.feeds = data.feeds;
   state.sync = data.sync || {};
-  const stamp = data.generated_at || state.sync.synced_at;
-  $("syncStampTop").textContent = stamp ? `${stamp.slice(5, 16).replace("-", "/")} 更新` : "";
-  $("syncStampTop").title = stamp || "";
+  state.generated = data.generated_at;
+  renderSyncStamp();
   $("settingsBtn").hidden = state.isStatic;
   $("localHint").hidden = !state.isStatic;
   $("addEventBtn").disabled = !state.artists.length;
@@ -191,11 +218,33 @@ function applyData(data) {
   render();
 }
 
-async function loadData() {
+let checking = false;
+let lastChecked = 0;
+
+function busyReading() {
+  return document.hidden || document.querySelector('dialog[open], input:focus, select:focus, .feed-expand[aria-expanded="true"]');
+}
+
+async function loadData({ manual = false, background = false } = {}) {
+  if (state.isStatic && checking) return false;
+  checking = state.isStatic;
   try {
-    applyData(await readData());
+    const data = await readData(manual || background);
+    if (!Array.isArray(data.events) || !Array.isArray(data.artists) || !Array.isArray(data.feeds)) throw new Error("Invalid data");
+    if (state.isStatic && state.loaded) {
+      if (background && busyReading()) return false;
+      const current = state.sync.synced_at || "";
+      const incoming = data.sync?.synced_at || "";
+      // Never roll back a newer snapshot if a CDN edge still serves the previous one.
+      if (incoming < current || (incoming === current && (data.generated_at || "") <= (state.generated || ""))) {
+        renderSyncStamp();
+        return true;
+      }
+    }
+    applyData(data);
     return true;
   } catch (err) {
+    if (background) return false;
     console.error(err);
     if (!state.loaded) {
       $("loading").hidden = false;
@@ -204,17 +253,39 @@ async function loadData() {
       showToast("刷新失败，已保留当前内容");
     }
     return false;
+  } finally {
+    checking = false;
+    lastChecked = Date.now();
   }
+}
+
+function checkForUpdates() {
+  if (!state.isStatic || !state.loaded || document.hidden) return;
+  renderSyncStamp();
+  if (!checking && Date.now() - lastChecked >= 60000 && !busyReading()) loadData({ background: true });
+}
+
+function showCheckResult(previous) {
+  const stamp = state.sync.synced_at;
+  const delayed = syncDelayed(stamp);
+  const result = delayed ? "同步延迟" : stamp !== previous ? "已更新" : "暂无更新";
+  const site = location.hostname === "sunny5250.github.io" && location.pathname.startsWith("/WithYUAN/");
+  showToast(`${result} · ${syncLabel(stamp)}`, delayed && site);
 }
 
 async function triggerRefresh(notes = false) {
   const button = $("refreshBtn");
-  if (button.disabled) return;
+  if (button.disabled || checking) return;
   button.disabled = true;
   button.classList.add("is-spinning");
   try {
+    if (state.isStatic) {
+      const previous = state.sync.synced_at;
+      if (await loadData({ manual: true })) showCheckResult(previous);
+      return;
+    }
     let message = "已刷新";
-    if (!state.isStatic && state.loaded) {
+    if (state.loaded) {
       const res = await jsonRequest(notes ? "/api/xhs/sync" : "/api/refresh", { method: "POST" });
       const sync = res.sync || {};
       const xhs = sync.sources?.xhs_browser;
@@ -543,4 +614,7 @@ document.addEventListener("DOMContentLoaded", () => {
   bindSettings();
   switchView();
   loadData();
+  setInterval(checkForUpdates, 5 * 60000);
+  document.addEventListener("visibilitychange", checkForUpdates);
+  window.addEventListener("pageshow", checkForUpdates);
 });

@@ -13,7 +13,8 @@
   <header class="topbar">
     <div class="container topbar-inner">
       <a href="#schedule" class="brand" id="brandLink" aria-label="WithYUAN 首页">
-        <img src="./logo-daidai.svg" alt="" width="40" height="40" />WithYUAN
+        <img src="./logo-daidai.svg" alt="" width="40" height="40" />
+        <span>WithYUAN<small class="sync-stamp" id="syncStampMobile"></small></span>
       </a>
       <nav class="nav-tabs" aria-label="主导航">
         <a href="#schedule" data-view="schedule" aria-current="page"><i data-icon="list"></i>日程</a>
@@ -28,7 +29,7 @@
           <input type="search" id="searchInput" aria-label="搜索" placeholder="搜索艺人、城市、活动" autocomplete="off" />
           <kbd id="shortcut">⌘ K</kbd>
         </label>
-        <button class="icon-btn" id="refreshBtn" title="刷新" aria-label="刷新"><i data-icon="refresh"></i></button>
+        <button class="icon-btn" id="refreshBtn" title="检查更新" aria-label="检查更新"><i data-icon="refresh"></i></button>
         <button class="icon-btn" id="settingsBtn" title="同步设置" aria-label="同步设置" hidden><i data-icon="settings"></i></button>
         <button class="btn-primary" id="addEventBtn" aria-label="记日程" disabled><i data-icon="plus"></i><span>记日程</span></button>
       </div>
@@ -49,7 +50,7 @@
       <button id="starredOnlyBtn" class="tool-btn" aria-label="只看星标" title="只看星标" aria-pressed="false">
         <i data-icon="star"></i><span>只看星标</span>
       </button>
-      <span id="syncStampTop"></span>
+      <span class="sync-stamp" id="syncStampTop"></span>
     </div>
 
     <div id="soloFilters" role="group" aria-label="个人艺人" hidden></div>
@@ -337,7 +338,11 @@
       </div>
     </form>
   </dialog>
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <span id="toastText"></span>
+    <a id="syncAction" href="https://github.com/Sunny5250/WithYUAN/actions/workflows/deploy.yml" target="_blank" rel="noopener noreferrer"
+       title="仓库维护者可在 GitHub 选择 Run workflow" hidden>去 GitHub 同步 ↗</a>
+  </div>
   <script src="./calendar.js"></script>
   <script src="./accounts.js"></script>
   <script src="./schedule.js"></script>

@@ -6,18 +6,35 @@ on:
   schedule:
     - cron: "13,43 * * * *"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      tick:
+        type: number
+        required: true
 
 permissions:
   contents: read
   pages: write
   id-token: write
 
-concurrency:
-  group: "pages"
-  cancel-in-progress: false
-
 jobs:
+  interval:
+    if: inputs.tick > 0
+    permissions: {}
+    environment:
+      name: sync-interval
+      deployment: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: echo "The sync-interval wait timer has elapsed."
+
   build-and-deploy:
+    needs: interval
+    if: ${{ !cancelled() && (needs.interval.result == 'skipped' || needs.interval.result == 'success') }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     timeout-minutes: 12
     environment:
       name: github-pages
@@ -32,22 +49,36 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Sync latest updates & build static site
+      - name: Sync if due and build static site
+        id: sync
         env:
           TZ: Asia/Shanghai
           RSSHUB_URLS: ${{ secrets.RSSHUB_URLS }}
           WEIBO_COOKIE: ${{ secrets.WEIBO_COOKIE }}
-          PAGES_DATA_URL: https://sunny5250.github.io/WithYUAN/data/site-data.json
-        run: python3 export_static.py --sync
+          PAGES_DATA_URL: https://sunny5250.github.io/WithYUAN/data/site-data.json?run=${{ github.run_id }}-${{ inputs.tick || 0 }}-${{ github.run_attempt }}
+          CHECK_DUE: ${{ github.event_name == 'schedule' || inputs.tick > 0 }}
+        run: |
+          if [[ "$CHECK_DUE" == true ]] && python3 export_static.py --is-current; then
+            echo "Sync is current. Skipping publication."
+          else
+            python3 export_static.py --sync
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Setup Pages
+        if: steps.sync.outputs.publish == 'true'
         uses: actions/configure-pages@v5
 
       - name: Upload artifact
+        if: steps.sync.outputs.publish == 'true'
         uses: actions/upload-pages-artifact@v3
         with:
+          name: pages-${{ inputs.tick || 0 }}-${{ github.run_attempt }}
           path: "./docs"
 
       - name: Deploy to GitHub Pages
+        if: steps.sync.outputs.publish == 'true'
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: pages-${{ inputs.tick || 0 }}-${{ github.run_attempt }}

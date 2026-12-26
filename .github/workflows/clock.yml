@@ -1,0 +1,31 @@
+name: WithYUAN scheduled sync backup
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 */2 * * *"
+  workflow_dispatch:
+
+# Keep a single chain active. New main revisions supersede the previous revision.
+concurrency:
+  group: withyuan-clock
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  tick:
+    if: github.repository == 'Sunny5250/WithYUAN' && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        tick: [1, 2]
+    uses: ./.github/workflows/deploy.yml
+    with:
+      tick: ${{ matrix.tick }}
+    secrets: inherit

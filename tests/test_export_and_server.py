@@ -8,6 +8,7 @@ import tempfile
 import threading
 import unittest
 import urllib.request
+from datetime import datetime
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
@@ -164,6 +165,19 @@ class TestExportAndServer(unittest.TestCase):
         self.assertNotIn("manual-deleted-9", ev_uids)
         self.assertIn("xhsb-local-99", fd_uids)
         self.assertEqual(summary["artists"], len(artists.load_artists()))
+
+    def test_only_a_recent_successful_public_snapshot_skips_a_scheduled_sync(self):
+        status = {"sources_ok": 3, "fetched_total": 100, "synced_at": "2026-12-26 09:58"}
+        data = {"artists": [{}], "feeds": [{}], "events": [], "sync": status}
+        with mock.patch.object(export_static, "_fetch_remote_site_data", return_value=data) as fetch:
+            self.assertTrue(export_static.site_is_current(datetime(2026, 12, 26, 10, 22)))
+            fetch.assert_called_once_with(fallback=False)
+            self.assertFalse(export_static.site_is_current(datetime(2026, 12, 26, 10, 23)))
+            self.assertFalse(export_static.site_is_current(datetime(2026, 12, 26, 9, 57)))
+            for invalid in (None, {}, {**data, "sync": {**status, "fetched_total": 0}},
+                            {**data, "sync": {**status, "synced_at": "invalid"}}):
+                fetch.return_value = invalid
+                self.assertFalse(export_static.site_is_current(datetime(2026, 12, 26, 10, 5)))
 
     def test_failed_or_empty_sync_preserves_previous_export_and_timestamp(self):
         db.init_db()

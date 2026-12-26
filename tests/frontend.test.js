@@ -205,3 +205,72 @@ test("repeated broadcast announcements keep artists, links and bookmarks without
   app.state.saved.add("ev-b");
   assert.ok(app.isSaved(rows[0]));
 });
+
+test("sync times use Beijing time and distinguish a stale sync from a manual check", () => {
+  const app = frontend();
+  const stamp = "2026-12-26 09:58";
+  assert.equal(app.syncDelayed(stamp, Date.parse("2026-12-26T02:43:00Z")), false);
+  assert.equal(app.syncDelayed(stamp, Date.parse("2026-12-26T02:43:01Z")), true);
+  assert.equal(app.syncDelayed(""), true);
+  app.syncDelayed = () => true;
+  app.state.sync = { synced_at: stamp };
+  app.state.generated = "2026-12-26 15:42";
+  let toast;
+  app.showToast = (message, link) => { toast = { message, link }; };
+  app.showCheckResult(stamp);
+  assert.match(toast.message, /上次同步 12\/26 09:58/);
+  assert.equal(toast.link, false);
+  app.location = new URL("https://sunny5250.github.io/WithYUAN/");
+  app.showCheckResult(stamp);
+  assert.equal(toast.link, true);
+  app.syncDelayed = () => false;
+  app.showCheckResult("2026-12-26 07:04");
+  assert.match(toast.message, /已更新/);
+  assert.equal(toast.link, false);
+});
+
+test("manual checks bypass caches and discard stale or unchanged snapshots without redrawing", async () => {
+  const app = frontend();
+  const stamp = "2026-12-26 09:58";
+  Object.assign(app.state, { loaded: true, sync: { synced_at: stamp }, generated: stamp });
+  app.renderSyncStamp = () => {};
+  let redraws = 0;
+  app.applyData = () => redraws++;
+  for (const synced_at of ["", "2026-12-26 09:30", stamp, "2026-12-26 10:28"]) {
+    app.fetch = async (url, init) => {
+      assert.match(url, /^\.\/data\/site-data\.json\?check=\d+$/);
+      assert.equal(init.cache, "no-store");
+      return { ok: true, json: () => ({ sync: { synced_at }, generated_at: synced_at, feeds: [], events: [], artists: [] }) };
+    };
+    assert.ok(await app.loadData({ manual: true }));
+  }
+  assert.equal(redraws, 1);
+});
+
+test("background checks wait for idle, run once and leave an open dialog untouched", async () => {
+  const app = frontend();
+  app.state.loaded = true;
+  app.renderSyncStamp = () => {};
+  let checks = 0, redraws = 0, done;
+  app.applyData = () => redraws++;
+  app.readData = (recheck) => {
+    assert.equal(recheck, true);
+    checks++;
+    return new Promise(resolve => { done = resolve; });
+  };
+  app.document.hidden = true;
+  app.checkForUpdates();
+  assert.equal(checks, 0);
+  app.document.hidden = false;
+  app.document.querySelector = () => null;
+  app.checkForUpdates();
+  app.checkForUpdates();
+  assert.equal(checks, 1);
+  app.document.querySelector = () => ({ open: true });
+  done({ sync: { synced_at: "2026-12-26 15:42" }, feeds: [], events: [], artists: [] });
+  await new Promise(setImmediate);
+  assert.equal(redraws, 0);
+  app.document.querySelector = () => null;
+  app.checkForUpdates();
+  assert.equal(checks, 1);
+});
