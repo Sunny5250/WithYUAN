@@ -165,6 +165,44 @@ class TestExportAndServer(unittest.TestCase):
         self.assertIn("xhsb-local-99", fd_uids)
         self.assertEqual(summary["artists"], len(artists.load_artists()))
 
+    def test_failed_or_empty_sync_preserves_previous_export_and_timestamp(self):
+        db.init_db()
+        previous = {"synced_at": "2026-12-26 09:58"}
+        db.set_last_sync(previous)
+        export_static.DOCS_DATA_DIR.mkdir(parents=True)
+        snapshot = export_static.DOCS_DATA_DIR / "site-data.json"
+        original = json.dumps({"sync": previous})
+        snapshot.write_text(original, encoding="utf-8")
+
+        def empty_sync(include_xhs):
+            result = {"synced_at": "2026-12-26 15:43", "fetched_total": 0, "sources_ok": ok,
+                      "sources_total": 2, "sources": {"rss": {"ok": False, "error": "SECRET"}}}
+            db.set_last_sync(result)
+            return result
+
+        for ok in (0, 2):
+            with self.subTest(ok=ok), mock.patch.object(export_static, "run_sync", side_effect=empty_sync):
+                with self.assertRaisesRegex(RuntimeError, f"sources {ok}/2") as error:
+                    export_static.export(do_sync=True, hydrate=False)
+                self.assertNotIn("SECRET", str(error.exception))
+                self.assertEqual(db.get_last_sync(), previous)
+                self.assertEqual(snapshot.read_text(encoding="utf-8"), original)
+                self.assertFalse((export_static.DOCS_DIR / "index.html").exists())
+
+    def test_partial_sync_with_no_new_items_publishes_safe_stats(self):
+        result = {
+            "synced_at": "2026-12-26 15:43", "sources_ok": 1, "sources_total": 2,
+            "fetched_total": 8, "new_feeds": 0, "new_events": 0,
+            "sources": {"rss": {"ok": False, "error": "SECRET"}, "maoyan": {"ok": True, "count": 8}},
+        }
+        with mock.patch.object(export_static, "run_sync", return_value=result):
+            summary = export_static.export(do_sync=True, hydrate=False)
+        content = (export_static.DOCS_DATA_DIR / "site-data.json").read_text(encoding="utf-8")
+        self.assertEqual(json.loads(content)["sync"]["synced_at"], result["synced_at"])
+        self.assertEqual(summary["sync"]["fetched_total"], 8)
+        self.assertNotIn("sources", summary["sync"])
+        self.assertNotIn("SECRET", content + json.dumps(summary))
+
     def test_first_deployment_seeds_only_new_artist_public_data(self):
         db.init_db()
         prior = {"artists": [{"id": "zhangyuan"}]}

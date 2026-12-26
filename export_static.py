@@ -121,7 +121,16 @@ def export(
 
     sync_status = db.get_last_sync()
     if do_sync:
-        sync_status = run_sync(include_xhs=include_xhs)
+        result = run_sync(include_xhs=include_xhs)
+        # Sources can return an empty list even when upstream blocked every request.
+        # Repeated items count as a successful check, even if nothing new was added.
+        if not result["sources_ok"] or not result["fetched_total"]:
+            db.set_last_sync(sync_status)  # run_sync recorded the unsuccessful attempt
+            raise RuntimeError(
+                f'No usable sync data (sources {result["sources_ok"]}/{result["sources_total"]}, '
+                f'fetched {result["fetched_total"]}). Keeping the previous export.'
+            )
+        sync_status = result
 
     if write_snapshot:
         db.export_local_snapshot()
@@ -165,6 +174,7 @@ def export(
     out_path = DOCS_DATA_DIR / "site-data.json"
     out_path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     return {
+        "sync": {k: v for k, v in clean_sync.items() if k != "sources"},
         "artists": len(artists_list),
         "events": len(events),
         "feeds": len(feeds),
