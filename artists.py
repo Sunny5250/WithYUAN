@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import tempfile
 from pathlib import Path
 
@@ -54,6 +55,66 @@ VALID_ROLES = {
 }
 
 VALID_SYNC_MODES = {"cloud_auto", "cookie_optional", "local_browser", "direct_link"}
+
+# Keep the original registry for matching old records and distinguishing a
+# member's name from a group credit. Only the group is followed and queried.
+SGQT_MEMBER_IDS = frozenset({
+    "jiangdunhao", "luzhuo", "ligengyun", "lihao", "zhaoyibo",
+    "zhuoyuan", "zhaoxiaotong", "hehaonan", "chenshaoxi", "wangyiheng",
+})
+
+
+def tracked_artists(roster: list[dict]) -> list[dict]:
+    return [a for a in roster if a["group"] != "十个勤天" or a["id"] == "sgqt"]
+
+
+def tracked_item(item: dict, registry: dict[str, dict]) -> dict | None:
+    """Project old and new credits without relabelling solo activities as group ones."""
+    if item.get("is_manual"):
+        return item
+    primary = item.get("artist_id")
+    ids = item.get("artists") or [primary]
+    platform = item.get("source_platform") or item.get("platform")
+    members = SGQT_MEMBER_IDS.intersection(ids)
+    if not members and primary not in SGQT_MEMBER_IDS and primary != "sgqt":
+        return item
+
+    # The personal account prefix 种地吧 used to add a spurious group tag.
+    # Ticket listings can still be relevant to an unrelated co-credited artist.
+    if primary in SGQT_MEMBER_IDS and platform != "猫眼":
+        return None
+    keep = [i for i in ids if i in registry and i not in SGQT_MEMBER_IDS and i != "sgqt"]
+    group_credit = "sgqt" in ids and primary not in SGQT_MEMBER_IDS
+    if platform in ("新闻", "小红书", "猫眼") and group_credit:
+        # Group searches also return headlines like “十个勤天”成员…个人巡演.
+        title = item.get("title") or ""
+        for member in SGQT_MEMBER_IDS.intersection(registry):
+            title = title.replace("种地吧" + registry[member]["name"], "")
+        if members or platform == "猫眼":
+            group_credit = any(name in title for name in ("十个勤天", "种地吧", "你好种地少年", "展开一天"))
+        if re.search(r"十个勤天[”」’\s]*(?:成员|[1-9一二三四五六七八九两]个?人|[1-9一二三四五六七八九两]位)|个人巡|个巡", title):
+            group_credit = False
+    elif primary != "sgqt" and members:
+        group_credit = False
+    if group_credit:
+        keep.append("sgqt")
+    if not keep:
+        return None
+    if keep == ids and primary in keep:
+        return item
+
+    artist_id = primary if primary in keep else keep[0]
+    groups = {registry[i]["group"] for i in keep if i in registry}
+    group = next(iter(groups)) if len(groups) == 1 else "跨团"
+    row = dict(item, artists=keep, artists_json=json.dumps(keep, ensure_ascii=False),
+               artist_id=artist_id, artist_name=registry[artist_id]["name"], group_name=group)
+    if platform == "猫眼":
+        names = "、".join(registry[i]["name"] for i in keep if i in registry)
+        for field in ("description", "content"):
+            if (row.get(field) or "").startswith("关联艺人："):
+                _, separator, rest = row[field].partition("｜")
+                row[field] = "关联艺人：" + names + separator + rest
+    return row
 
 
 def load_artists(path: Path | None = None) -> list[dict]:
@@ -201,7 +262,7 @@ def public_artists_payload(path: Path | None = None) -> list[dict]:
     """Return sanitized artist registry safe for static site-data.json export."""
     from music_catalog import cached_works
 
-    roster = load_artists(path)
+    roster = tracked_artists(load_artists(path))
     works = cached_works(roster)
     out = []
     for ent in roster:

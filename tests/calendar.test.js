@@ -144,6 +144,7 @@ test("downloads use explicit alarm preferences, skip missing times and cancelled
 
 test("subscription URLs stay under the Pages site and sale reminders never borrow the performance time", () => {
   const { state, context, notices } = calendar();
+  new Script(readFileSync(join(__dirname, "../static/schedule.js"), "utf8")).runInNewContext(context);
   const script = new Script(readFileSync(join(__dirname, "../static/subscriptions.js"), "utf8"));
   Object.assign(context, { URL, location: new URL("https://sunny5250.github.io/WithYUAN/?q=private#calendar") });
   script.runInNewContext(context);

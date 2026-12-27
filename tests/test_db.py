@@ -181,15 +181,51 @@ class TestDBUpgrade(unittest.TestCase):
         self.assertEqual((shows[0]["event_date"], shows[0]["event_time"], shows[0]["sale_status"]),
                          ("2027-04-07", "20:00", "售票中"))
 
-    def test_guangzhou_sale_windows_keep_original_announcement_and_times(self):
+    def test_retired_sale_windows_only_available_to_old_bookmarks(self):
         db.init_db()
+        for day, status in (("2026-12-29", "优先购"), ("2026-12-30", "正式预售")):
+            db.upsert_event(dict(uid=f"seed-{day}-zhuoyuan-guangzhou", artist_id="zhuoyuan",
+                artist_name="卓沅", title="广州站 · " + status, category="开票", event_date=day,
+                event_time="11:16", sale_status=status, source_platform="票务",
+                source_url="https://www.sina.cn/news/detail/5379992514987937.html"))
         db.init_db()
-        drops = [r for r in db.list_events(artist_id="zhuoyuan") if r["category"] == "开票"]
+        self.assertEqual(db.list_events(artist_id="zhuoyuan"), [])
+        drops = db.list_events(archived=True)
         self.assertEqual([(r["event_date"], r["event_time"], r["sale_status"]) for r in drops],
                          [("2026-12-29", "11:16", "优先购"), ("2026-12-30", "11:16", "正式预售")])
         for drop in drops:
             self.assertEqual(drop["source_url"], "https://www.sina.cn/news/detail/5379992514987937.html")
             self.assertFalse(drop["ticket_url"])
+
+    def test_old_personal_posts_do_not_crowd_out_group_sources(self):
+        db.init_db()
+        shared = dict(artist_id="sgqt", artist_name="十个勤天", group_name="十个勤天", platform="微博", content="动态")
+        db.upsert_feed(dict(shared, uid="official", published_at="2028-01-02 11:11", title="十个勤天团专",
+                            author="展开一天专辑官博", artists=["lihao", "zhuoyuan", "sgqt"]))
+        db.upsert_feed(dict(shared, uid="personal", published_at="2028-01-03 11:11", artist_id="lihao",
+                            author="种地吧李昊", title="个人动态", artists=["lihao", "sgqt"]))
+        db.upsert_feed(dict(shared, uid="news-member", published_at="2028-01-04 11:11", platform="新闻",
+                            title="“十个勤天”成员卓沅巡回演唱会", artists=["zhuoyuan", "sgqt"]))
+        db.upsert_feed(dict(shared, uid="news-handle", published_at="2028-01-04 12:11", platform="新闻",
+                            title="何浩楠超话 @种地吧何浩楠", artists=["hehaonan", "sgqt"]))
+        posts = db.list_feeds(limit=1)
+        self.assertEqual([(p["uid"], p["artists"]) for p in posts], [("official", ["sgqt"])])
+        self.assertEqual(db.list_feeds(artist_id="sgqt"), posts)
+
+    def test_mixed_listing_retains_other_artists_and_manual_records_are_untouched(self):
+        db.init_db()
+        db.upsert_event(dict(uid="mixed", title="跨年晚会", category="演出", event_date="2027-01-01",
+            artist_id="sgqt", artist_name="十个勤天", source_platform="猫眼",
+            artists=["lihao","zhuoyuan","zhaoyibo","tianxiwei"], group_name="跨团",
+            description="关联艺人：李昊、卓沅、赵一博、田曦薇｜时间：2027-01-01"))
+        db.upsert_event(dict(uid="own", title="个人笔记", category="活动", event_date="2027-01-09",
+            artist_id="lihao", artist_name="李昊", artists=["lihao"], is_manual=1))
+        event = db.list_events(artist_id="tianxiwei")[0]
+        self.assertEqual(event["artist_name"], "田曦薇")
+        self.assertEqual(event["artists"], ["tianxiwei"])
+        self.assertEqual(event["description"], "关联艺人：田曦薇｜时间：2027-01-01")
+        self.assertEqual(db.list_events(artist_id="sgqt"), [])
+        self.assertEqual([r["uid"] for r in db.list_events(artist_id="lihao")], ["own"])
 
     def test_same_day_sale_and_two_performances_stay_separate_after_hydration(self):
         db.init_db()

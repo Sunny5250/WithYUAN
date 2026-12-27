@@ -45,11 +45,15 @@ def build_xhs_targets(
 ) -> list[dict]:
     """Build a bounded, prioritized list of XHS search/profile targets (hard cap <= 12)."""
     cap = max(1, min(HARD_MAX_PAGES, int(max_pages or HARD_MAX_PAGES)))
-    by_id = {a["id"]: a for a in roster if a.get("enabled", True)}
-    chosen_ids = list(selected_ids) if selected_ids else list(DEFAULT_XHS_ARTISTS)
+    by_id = {a["id"]: a for a in artists_mod.tracked_artists(roster) if a.get("enabled", True)}
+    # Collapse old member selections before the page cap is applied.
+    chosen_ids = dict.fromkeys(
+        "sgqt" if aid in artists_mod.SGQT_MEMBER_IDS else aid
+        for aid in (selected_ids or DEFAULT_XHS_ARTISTS)
+    )
     chosen = [by_id[aid] for aid in chosen_ids if aid in by_id]
-    if not chosen:
-        chosen = [a for a in roster if a.get("enabled", True)][:5]
+    if not chosen and not selected_ids:
+        chosen = list(by_id.values())[:5]
 
     targets: list[dict] = []
     seen_urls: set[str] = set()

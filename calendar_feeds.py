@@ -241,6 +241,9 @@ def write_subscriptions(folder: Path, payload: dict, previous: dict | None = Non
     for ev in rows:
         ids = set(ev["artists"]) | {ev.get("artist_id")}
         groups = {artists[key]["group"] for key in ids if key in artists} | {ev.get("group_name")}
+        # Keep the original group-sgqt URLs equivalent to the one group account.
+        if "sgqt" not in ids:
+            groups.discard("十个勤天")
         targets = ({"all"} | (ids & names.keys()) | {key for key, name in GROUPS.items() if name in groups})
         sale = _sale_event(ev)
         for scope in targets:

@@ -157,14 +157,14 @@ class TestExportAndServer(unittest.TestCase):
         self.assertNotIn("SUPER_SECRET_COOKIE_XYZ", raw_text)
 
         exported = json.loads(raw_text)
-        self.assertEqual(len(exported["artists"]), len(artists.load_artists()))
+        self.assertEqual(len(exported["artists"]), len(artists.tracked_artists(artists.load_artists())))
         ev_uids = {e["uid"] for e in exported["events"]}
         fd_uids = {f["uid"] for f in exported["feeds"]}
         self.assertIn("cloud-old-1", ev_uids)
         self.assertIn("manual-local-1", ev_uids)
         self.assertNotIn("manual-deleted-9", ev_uids)
         self.assertIn("xhsb-local-99", fd_uids)
-        self.assertEqual(summary["artists"], len(artists.load_artists()))
+        self.assertEqual(summary["artists"], len(artists.tracked_artists(artists.load_artists())))
         feeds_dir = export_static.DOCS_DIR / "calendars"
         self.assertEqual(len(list(feeds_dir.glob("*.ics"))), summary["calendars"])
         self.assertIn("cloud-old-1@withyuan", (feeds_dir / "group-sgqt-10.ics").read_text(encoding="utf-8"))
@@ -248,7 +248,7 @@ class TestExportAndServer(unittest.TestCase):
             base = f"http://127.0.0.1:{port}"
             with urllib.request.urlopen(f"{base}/api/artists") as r:
                 arts_resp = json.loads(r.read().decode("utf-8"))
-            self.assertEqual(len(arts_resp["artists"]), len(artists.load_artists()))
+            self.assertEqual(len(arts_resp["artists"]), len(artists.tracked_artists(artists.load_artists())))
 
             # Save cookie via /api/settings — response MUST NOT echo plaintext cookies!
             req = urllib.request.Request(

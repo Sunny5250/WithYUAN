@@ -384,10 +384,7 @@ def fetch_maoyan_shows(artists: list[dict]) -> tuple[list[dict], list[dict]]:
         else:
             group_name = next(iter(groups)) if groups else "0713"
 
-        if len(matched_ids) >= 3 and group_name == "十个勤天" and artist_by_id[primary_id]["name"] not in name:
-            primary_id = "sgqt" if "sgqt" in artist_by_id else primary_id
-            primary_name = "十个勤天"
-        elif len(matched_ids) >= 3 and group_name == "0713" and artist_by_id[primary_id]["name"] not in name:
+        if len(matched_ids) >= 3 and group_name == "0713" and artist_by_id[primary_id]["name"] not in name:
             primary_id = "0713" if "0713" in artist_by_id else primary_id
             primary_name = "0713 / 厚米团"
         else:
@@ -714,7 +711,8 @@ def run_sync(include_xhs: bool = False) -> dict:
     settings = get_settings()
     sources = settings.get("sources", {})
     roster = artists_mod.load_artists()
-    enabled_roster = [a for a in roster if a.get("enabled", True)]
+    # Keep the full registry for name matching, even for members without a personal source.
+    enabled_roster = [a for a in artists_mod.tracked_artists(roster) if a.get("enabled", True)]
 
     collected_feeds: list[dict] = []
     collected_events: list[dict] = []

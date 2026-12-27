@@ -126,6 +126,31 @@ function actionLink(action, cls) {
 function savedKey(ev) { return ev.uid || String(ev.id); }
 function isSaved(ev) { return state.saved.has(savedKey(ev)) || !!ev.related?.some(item => state.saved.has(savedKey(item))); }
 
+// Keep previously bookmarked solo dates accessible only under 我的收藏.
+// No saved IDs are sent to the server. Archived rows never enter the live calendar.
+async function restoreBookmarks() {
+  state.archiveChecked = true;
+  const missing = new Set(state.saved);
+  for (const ev of state.events) {
+    for (const row of [ev, ...(ev.related || [])]) missing.delete(savedKey(row));
+  }
+  if (!missing.size) return;
+  try {
+    const previous = await jsonRequest("./data/previous-events.json");
+    state.savedArchive = previous.filter(e => missing.has(e.uid)).map(e => ({
+      ...e, id: "archive-" + e.uid, archived: true, sale_status: "", action_url: "", ticket_url: "",
+    }));
+  } catch {
+    state.archiveChecked = false;
+    return;
+  }
+  if (state.view === "schedule" && state.timeRange === "saved") renderSchedule();
+}
+
+function findScheduleEvent(id) {
+  return state.events.find(e => String(e.id) === String(id)) || state.savedArchive.find(e => e.id === id);
+}
+
 function bookmarkButton(ev, text = false) {
   const label = isSaved(ev) ? "取消收藏" : "收藏";
   return `<button data-save-event="${esc(ev.id)}" class="${text ? "btn-ghost" : "icon-btn"} bookmark"
@@ -134,7 +159,7 @@ function bookmarkButton(ev, text = false) {
 }
 
 function toggleBookmark(id) {
-  const ev = state.events.find(e => String(e.id) === id);
+  const ev = findScheduleEvent(id);
   if (!ev) return;
   const next = new Set(state.saved);
   const remove = isSaved(ev);
@@ -219,6 +244,7 @@ function eventRow(ev, today) {
           <span>${esc(category)}</span>
           ${status ? `<span class="status ${status === "售票中" ? "selling" : ""}">${esc(status)}</span>` : ""}
           ${ev.is_manual ? "<span>个人记录</span>" : ""}
+          ${ev.archived ? "<span>已存档</span>" : ""}
         </span>
         <span class="event-title">${esc(eventTitle(ev))}</span>
         ${details.length ? `<span class="event-meta">${details.map(esc).join(" · ")}</span>` : ""}
@@ -259,7 +285,8 @@ function renderMiniCalendar(events) {
 function renderSchedule() {
   const { category, timeRange, scheduleDate } = state;
   const today = todayISO();
-  const events = state.events.filter(matchesGlobalFilter).filter(ev =>
+  const source = timeRange === "saved" ? state.events.concat(state.savedArchive).sort(compareEvents) : state.events;
+  const events = source.filter(matchesGlobalFilter).filter(ev =>
     category === "全部" || (category === "重点" ? isHighlight(ev) : category === "票务" ? isTicket(ev) :
       category === "有变化" ? ev.changes?.length : eventCategory(ev) === category)
   );
@@ -292,7 +319,7 @@ function renderSchedule() {
     lastMonth = month;
     return (start ? `<h3 class="month-heading">${month.slice(0, 4)}年${Number(month.slice(5))}月</h3>` : "") + eventRow(ev, today);
   });
-  const empty = !events.length && !state.events.length ? `<div class="empty-state">还没有日程</div>` :
+  const empty = !events.length && !source.length ? `<div class="empty-state">还没有日程</div>` :
     timeRange === "saved" && !state.saved.size ? `<div class="empty-state">还没有收藏的日程<button class="text-link" data-reset>浏览日程</button></div>` :
     timeRange === "upcoming" && !scheduleDate && events.length ?
       `<div class="empty-state">暂无近期日程<button class="text-link" data-range="all">查看全部 ${events.length} 条</button></div>` : emptyState("日程");
@@ -315,7 +342,7 @@ function renderSchedule() {
 }
 
 function openEventDrawer(id) {
-  const ev = state.events.find(e => String(e.id) === id);
+  const ev = findScheduleEvent(id);
   if (!ev) return;
   $("drawerCategory").textContent = [eventCategory(ev), ev.sale_status].filter(Boolean).join(" · ");
   const action = eventAction(ev);

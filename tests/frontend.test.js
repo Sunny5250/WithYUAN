@@ -32,16 +32,47 @@ test("search combines aliases, co-appearances, venue and source across filters",
   state.artistMap = new Map([
     ["zy", { name: "张远", group: "0713" }],
     ["sx", { name: "苏醒", group: "0713", aliases: ["AllenSu"] }],
-    ["zyuan", { name: "卓沅", group: "十个勤天" }],
+    ["sgqt", { name: "十个勤天", group: "十个勤天" }],
   ]);
-  const event = { artist_id: "zy", artists: ["zy", "sx", "zyuan"], group_name: "跨团", city: "深圳", source_platform: "猫眼" };
+  const event = { artist_id: "zy", artists: ["zy", "sx", "sgqt"], group_name: "跨团", city: "深圳", source_platform: "猫眼" };
   state.group = "十个勤天";
-  state.artist = "zyuan";
+  state.artist = "sgqt";
   state.query = "allensu   深圳 猫眼";
   assert.equal([event].filter(matchesGlobalFilter).length, 1);
-  assert.equal(formatArtistLabel(event, true), "张远 · 苏醒 · 卓沅");
+  assert.equal(formatArtistLabel(event, true), "张远 · 苏醒 · 十个勤天");
   state.query += " 广州";
   assert.equal(matchesGlobalFilter(event), false);
+});
+
+test("old member follows collapse once, with separate preferences and bookmarks intact", () => {
+  const key = "withyuan_starred_artists_v2";
+  const saved = "withyuan_saved_events_v1";
+  const storage = new Map([[key, '["jiangdunhao","zhangyuan","zhuoyuan","sgqt","yushuxin"]'],
+    [saved, '["old-sale"]']]);
+  const app = frontend(storage);
+  assert.deepEqual([...app.state.starred], ["sgqt", "zhangyuan", "yushuxin"]);
+  assert.deepEqual(JSON.parse(storage.get(key)), [...app.state.starred]);
+  assert.equal(storage.get(saved), '["old-sale"]');
+  assert.ok(frontend().state.starred.has("sgqt"));
+  storage.set(key, '["luhu"]');
+  assert.deepEqual([...frontend(storage).state.starred], ["luhu"]);
+  storage.set(key, "[]");
+  assert.equal(frontend(storage).state.starred.size, 0);
+});
+
+test("archived solo events can be retrieved by bookmark without entering active events", async () => {
+  const app = frontend(new Map([["withyuan_saved_events_v1", '["old-sale"]']]));
+  app.jsonRequest = async url => {
+    assert.equal(url, "./data/previous-events.json");
+    return [{uid:"old-sale",artist_id:"zhuoyuan",sale_status:"售票中"}, {uid:"other-sale"}];
+  };
+  await app.restoreBookmarks();
+  assert.equal(app.state.events.length, 0);
+  assert.equal(app.state.savedArchive.length, 1);
+  const ev = app.findScheduleEvent("archive-old-sale");
+  assert.equal(ev.artist_id, "zhuoyuan");
+  assert.equal(ev.sale_status, "");
+  assert.ok(app.isSaved(ev));
 });
 
 test("a group credited alongside individual members is searchable and can be starred", () => {

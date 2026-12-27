@@ -62,6 +62,17 @@ class CalendarFeedTests(unittest.TestCase):
         self.assertEqual(self.read("all").count("BEGIN:VEVENT"), 2)
         self.assertEqual(self.read("all").count("UID:ev-2@withyuan"), 1)
 
+    def test_old_sgqt_group_links_only_follow_the_group_account(self):
+        self.artists.append(dict(id="sgqt", name="十个勤天", group="十个勤天"))
+        self.publish([dict(self.show, uid="group-show", artist_id="sgqt", artists=["sgqt"]),
+                      dict(self.show, uid="other", group_name="十个勤天")])
+        for scope in ("", "-tickets"):
+            for reminder in ("", "-10", "-60", "-1440"):
+                group = self.read("sgqt" + scope + reminder)
+                self.assertEqual(group, self.read("group-sgqt" + scope + reminder))
+                self.assertIn("UID:group-show@", group)
+                self.assertNotIn("UID:other@", group)
+
     def test_date_change_and_cancellation_preserve_identity_and_disable_alarm(self):
         before = self.publish([self.show])
         after = self.publish([dict(self.show, event_date="2027-01-11")], before)

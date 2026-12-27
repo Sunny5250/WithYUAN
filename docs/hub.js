@@ -2,9 +2,7 @@
 const artistColors = {
   "0713": "#304d72", zhangyuan: "#305b9b", suxing: "#9e5140", luhu: "#28685f",
   chenchusheng: "#8a5a2e", wangyuexin: "#815178", wangzhengliang: "#436890",
-  sgqt: "#52743d", jiangdunhao: "#8e5b33", luzhuo: "#7c5391", ligengyun: "#2b666a",
-  lihao: "#916128", zhaoyibo: "#365b7b", zhuoyuan: "#227370", zhaoxiaotong: "#466a4b",
-  hehaonan: "#ac4d48", chenshaoxi: "#55638a", wangyiheng: "#3a7048",
+  sgqt: "#52743d",
   huangzihongfan: "#986019", yushuxin: "#a44472", tianxiwei: "#7b528e", maoxiaotong: "#226979",
 };
 const screenWorks = {
@@ -43,12 +41,13 @@ function renderArtistContext() {
   const personal = ["profile", "home"].includes(state.view);
   const artist = !personal && state.artistMap.get(state.artist);
   $("rosterBar").hidden = personal;
+  $("chooseMember").hidden = state.group === "十个勤天";
   $("soloFilters").hidden = personal || state.group !== "个人艺人";
   $("starredOnlyBtn").hidden = !!artist;
   $("artistContext").hidden = !artist;
   $("artistContext").innerHTML = artist ? `<div class="selected-artist">
     <button class="person-link" data-profile="${esc(artist.id)}">${artistAvatar(artist.id)}
-      <strong>${esc(artist.name)}</strong><span>个人主页${icon("right")}</span></button>
+      <strong>${esc(artist.name)}</strong><span>${artist.is_group ? "团体主页" : "个人主页"}${icon("right")}</span></button>
     ${followsButton(artist)}<button class="icon-btn" data-select-artist="全部" aria-label="清除艺人选择">${icon("x")}</button>
     </div>` : "";
 }

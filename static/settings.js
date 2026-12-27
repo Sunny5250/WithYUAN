@@ -28,7 +28,7 @@ async function openSettingsModal() {
         <span>${esc(artist.name)}</span>
       </label>`).join("");
     document.getElementById("settingsArtistToggles").innerHTML = toggles("artist_enabled", (a) => a.enabled !== false);
-    const chosen = new Set(cfg.xhs_selected_artists);
+    const chosen = new Set((cfg.xhs_selected_artists || []).map(followId));
     document.getElementById("xhsArtistToggles").innerHTML = toggles("xhs_selected_artists", (a) => chosen.has(a.id));
     document.getElementById("settingsError").hidden = true;
     delete form.dataset.dirty;

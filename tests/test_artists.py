@@ -91,6 +91,14 @@ class TestArtistsRegistry(unittest.TestCase):
         self.assertNotIn("cookie", raw)
         self.assertNotIn("secret", raw)
 
+    def test_only_sgqt_group_is_published_and_other_artists_are_unchanged(self):
+        roster = artists.public_artists_payload()
+        self.assertEqual({a["id"] for a in roster if a["group"] == "十个勤天"}, {"sgqt"})
+        self.assertEqual(artists.SGQT_MEMBER_IDS, EXPECTED_SGQT - {"sgqt"})
+        self.assertEqual({a["id"] for a in roster if a["group"] == "0713"}, EXPECTED_0713)
+        self.assertEqual({a["name"] for a in roster if a["group"] == "个人艺人"},
+                         {"黄子弘凡", "虞书欣", "田曦薇", "毛晓彤"})
+
     def test_public_profiles_have_https_portraits_and_catalog_metadata(self):
         for artist in artists.public_artists_payload():
             if not artist["is_group"]:

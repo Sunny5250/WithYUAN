@@ -2,7 +2,7 @@
 
 const REMINDER_KEY = "withyuan_reminder_minutes_v1";
 const REMINDER_TIMES = [[10, "10 分钟"], [60, "1 小时"], [1440, "1 天"], [0, "不提醒"]];
-const CAL_GROUPS = { "0713": "group-0713", "十个勤天": "group-sgqt", "个人艺人": "group-solo" };
+const CAL_GROUPS = { "0713": "group-0713", "个人艺人": "group-solo" };
 
 function reminderPreference() {
   try {
@@ -75,7 +75,7 @@ function openExportDialog(events, filename) {
 }
 
 function openReminder(id, type = "") {
-  let ev = state.events.find(row => String(row.id) === String(id));
+  let ev = findScheduleEvent(id);
   if (!ev) return showToast("找不到这条日程");
   if (type === "sale" && eventCategory(ev) !== "开票") {
     const [event_date, event_time] = String(ev.sale_at || "").split(/[ T]/);
@@ -95,7 +95,9 @@ function subscriptionURL(scope, tickets, minutes) {
 }
 
 function openSubscription(artistId = "", kind = "") {
-  const scope = artistId || (state.artist !== "全部" ? state.artist : CAL_GROUPS[state.group]) || "all";
+  const selection = artistId || (state.artist !== "全部" ? state.artist : CAL_GROUPS[state.group]);
+  const scope = selection === "group-sgqt" || !selection && state.group === "十个勤天"
+    ? "sgqt" : followId(selection) || "all";
   const groups = Object.entries(CAL_GROUPS).map(([label, value]) =>
     `<option value="${value}">${esc(label)} · 全部</option>`).join("");
   const artists = state.artists.map(a =>

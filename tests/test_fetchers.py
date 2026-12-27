@@ -13,6 +13,7 @@ from unittest import mock
 import db
 import fetchers
 import music_catalog
+import xhs_browser
 
 
 class TestMultiSourceFetchers(unittest.TestCase):
@@ -30,10 +31,49 @@ class TestMultiSourceFetchers(unittest.TestCase):
         db.DATA_DIR = self.orig_data_dir
         self._td.cleanup()
 
+    def test_sgqt_queries_only_group_sources_but_matches_member_names(self):
+        roster = [
+            {
+                "id": aid, "name": name, "group": group, "is_group": aid == "sgqt",
+                "netease_artist_id": "123", "news_queries": [name],
+                "accounts": [{"id": f"wb-{aid}", "name": name, "platform": "微博", "sina_media_id": "123"}],
+            }
+            for aid, name, group in [
+                ("sgqt", "十个勤天", "十个勤天"),
+                ("wangyiheng", "王一珩", "十个勤天"),
+                ("zhangyuan", "张远", "0713"),
+            ]
+        ]
+        with mock.patch.object(fetchers.artists_mod, "load_artists", return_value=roster), \
+             mock.patch.object(fetchers, "fetch_maoyan_shows", return_value=([], [])) as maoyan, \
+             mock.patch.object(fetchers, "fetch_netease_releases", return_value=[]), \
+             mock.patch.object(fetchers, "fetch_sina_media", return_value=[]) as sina, \
+             mock.patch.object(fetchers, "fetch_news_rss", return_value=[]) as news:
+            status = fetchers.run_sync()
+
+        self.assertEqual(set(status["sources"]), {
+            "maoyan", "wb-sgqt", "news-sgqt", "ncm-sgqt", "wb-zhangyuan", "news-zhangyuan", "ncm-zhangyuan",
+        })
+        self.assertEqual({a["id"] for a in maoyan.call_args.args[0]}, {"sgqt", "zhangyuan"})
+        for call in sina.call_args_list + news.call_args_list:
+            self.assertEqual(call.args[-1], roster)
+
+    def test_xhs_legacy_sgqt_selections_become_one_group_target(self):
+        roster = fetchers.artists_mod.load_artists()
+        group = xhs_browser.build_xhs_targets(roster, ["sgqt"])
+        self.assertTrue(group)
+        for ids in [["wangyiheng"], ["zhuoyuan", "sgqt", "lihao"]]:
+            self.assertEqual(xhs_browser.build_xhs_targets(roster, ids), group)
+        mixed = xhs_browser.build_xhs_targets(roster, ["zhangyuan", "zhuoyuan"])
+        self.assertEqual({target["artist"]["id"] for target in mixed}, {"zhangyuan", "sgqt"})
+        disabled = [dict(a, enabled=False) if a["id"] == "sgqt" else a for a in roster]
+        self.assertEqual(xhs_browser.build_xhs_targets(disabled, ["zhuoyuan"]), [])
+
     def test_maoyan_merges_co_appearances_and_filters_irrelevant_categories(self):
         test_artists = [
             {"id": "ligengyun", "name": "李耕耘", "group": "十个勤天", "maoyan_keyword": "李耕耘", "enabled": True},
             {"id": "zhuoyuan", "name": "卓沅", "group": "十个勤天", "maoyan_keyword": "卓沅", "enabled": True},
+            {"id": "wangyiheng", "name": "王一珩", "group": "十个勤天", "enabled": True},
         ]
 
         shared_show = {
@@ -77,7 +117,9 @@ class TestMultiSourceFetchers(unittest.TestCase):
         self.assertEqual(ev["sale_status"], "售票中")
         self.assertEqual(ev["priority"], 2)
         self.assertEqual(ev["group_name"], "十个勤天")
-        self.assertEqual(set(ev["artists"]), {"ligengyun", "zhuoyuan"})
+        self.assertEqual(set(ev["artists"]), {"ligengyun", "zhuoyuan", "wangyiheng"})
+        self.assertIn(ev["artist_id"], ev["artists"])
+        self.assertNotEqual(ev["artist_name"], "十个勤天")
         self.assertEqual(ev["action_url"], shared_show["jumpDetailUrl"])
         self.assertEqual(len(feeds), 1)
 

@@ -99,7 +99,7 @@ def _select_balanced_feeds(feeds: list[dict]) -> list[dict]:
 def _seed_new_artists(remote: dict) -> None:
     """Keep the first batch for newly added artists if a cloud source is unavailable."""
     previous = {a["id"] for a in remote.get("artists", []) if isinstance(a, dict) and a.get("id")}
-    missing = set(artists_mod.get_artist_map()) - previous
+    missing = {a["id"] for a in artists_mod.tracked_artists(artists_mod.load_artists())} - previous
     snapshot = DOCS_DATA_DIR / "site-data.json"
     if not previous or not missing or not snapshot.is_file():
         return

@@ -4,6 +4,10 @@ const $ = (id) => document.getElementById(id);
 const STARRED_KEY = "withyuan_starred_artists_v2";
 const LOCAL_EVENTS_KEY = "withyuan_local_events_v2";
 const BOOKMARK_KEY = "withyuan_saved_events_v1";
+const FORMER_SGQT_IDS = new Set([
+  "jiangdunhao", "luzhuo", "ligengyun", "lihao", "zhaoyibo",
+  "zhuoyuan", "zhaoxiaotong", "hehaonan", "chenshaoxi", "wangyiheng",
+]);
 const CATEGORIES = ["开票", "周边预售", "路演", "演出", "活动", "影视", "综艺", "音乐", "直播", "路透", "物料", "商务"];
 const VIEWS = { home: "我的关注", profile: "艺人主页", schedule: "日程", tickets: "票务", feed: "动态", calendar: "日历", accounts: "账号" };
 const now = new Date();
@@ -15,6 +19,19 @@ function storedList(key, fallback = []) {
   } catch {
     return fallback;
   }
+}
+
+function followId(id) {
+  return FORMER_SGQT_IDS.has(id) ? "sgqt" : id;
+}
+
+function loadFollows() {
+  const ids = storedList(STARRED_KEY, ["zhangyuan", "suxing", "luhu", "sgqt"]);
+  const follows = new Set(ids.map(followId));
+  if (ids.some(id => FORMER_SGQT_IDS.has(id))) {
+    try { localStorage.setItem(STARRED_KEY, JSON.stringify([...follows])); } catch {}
+  }
+  return follows;
 }
 
 function saveList(key, values) {
@@ -38,7 +55,8 @@ const state = {
   ...initialFilters,
   isStatic: !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) || location.pathname.includes("/docs/"),
   view: "home", profileId: "", changes: [],
-  starred: new Set(storedList(STARRED_KEY, ["zhangyuan", "suxing", "luhu"])),
+  starred: loadFollows(),
+  savedArchive: [],
   saved: new Set(storedList(BOOKMARK_KEY)),
   artists: [], artistMap: new Map(), events: [], feeds: [], sync: {}, xhsStatus: {},
   calYear: now.getFullYear(), calMonth: now.getMonth(),
@@ -123,6 +141,7 @@ function formatArtistLabel(item, full = false) {
 
 function matchesGlobalFilter(item, searchText) {
   const ids = [...new Set([...artistIds(item), item.artist_id].filter(Boolean))];
+  if (state.group === "十个勤天" && !ids.includes("sgqt")) return false;
   if (state.starredOnly && !ids.some(id => state.starred.has(id))) return false;
   if (state.artist !== "全部" && !ids.includes(state.artist)) return false;
   if (state.group !== "全部" && item.group_name !== state.group && !ids.some(id => state.artistMap.get(id)?.group === state.group)) return false;
@@ -197,14 +216,15 @@ function renderSyncStamp() {
 function applyData(data) {
   // Keep the group headers in the same order in the filters, account list and forms.
   const order = [...document.querySelectorAll("[data-group]")].map(b => b.dataset.group);
-  state.artists = [...data.artists].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
-  state.artistMap = new Map(data.artists.map(a => [a.id, a]));
+  state.artists = data.artists.filter(a => !FORMER_SGQT_IDS.has(a.id))
+    .sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
+  state.artistMap = new Map(state.artists.map(a => [a.id, a]));
   $("soloFilters").innerHTML = state.artists.filter(a => a.group === "个人艺人").map(a =>
     `<button class="pill" data-select-artist="${esc(a.id)}">${esc(a.name)}</button>`).join("");
-  state.events = groupAnnouncements(data.events);
+  state.events = groupAnnouncements(data.events.filter(e => e.is_manual || !FORMER_SGQT_IDS.has(e.artist_id)));
   if (state.isStatic) state.events = state.events.concat(storedList(LOCAL_EVENTS_KEY));
   state.events.sort(compareEvents);
-  state.feeds = data.feeds;
+  state.feeds = data.feeds.filter(f => !FORMER_SGQT_IDS.has(f.artist_id));
   state.sync = data.sync || {};
   state.generated = data.generated_at;
   initChanges(state.events, data.changes, state.sync.synced_at);
@@ -246,6 +266,7 @@ async function loadData({ manual = false, background = false } = {}) {
       }
     }
     applyData(data);
+    if (!state.archiveChecked && state.saved.size) restoreBookmarks();
     return true;
   } catch (err) {
     if (background) return false;
@@ -374,7 +395,10 @@ function resetFilters() {
 function switchView() {
   const [route, id] = location.hash.slice(1).split("/");
   state.view = Object.hasOwn(VIEWS, route) ? route : "home";
-  if (state.view === "profile") state.profileId = id;
+  if (state.view === "profile") {
+    state.profileId = followId(id);
+    if (state.profileId !== id) history.replaceState(null, "", "#profile/sgqt");
+  }
   if (state.view === "home") resetFilters();
   document.title = `${VIEWS[state.view]} · WithYUAN`;
   for (const tab of document.querySelectorAll("[data-view]")) {
@@ -523,7 +547,10 @@ function bindEvents() {
   });
   $("groupFilters").addEventListener("click", e => {
     const tab = e.target.closest("[data-group]");
-    if (tab) updateFilters({ group: tab.dataset.group, artist: "全部", starredOnly: false, ticketType: "全部" });
+    if (tab) {
+      const group = tab.dataset.group;
+      updateFilters({ group, artist: group === "十个勤天" ? "sgqt" : "全部", starredOnly: false, ticketType: "全部" });
+    }
   });
   $("starredOnlyBtn").onclick = () => updateFilters({ starredOnly: !state.starredOnly, artist: "全部" });
   $("chooseMember").onclick = $("manageStars").onclick = () => {
@@ -595,6 +622,7 @@ function bindEvents() {
       return render();
     }
     if (d.toggleStar) {
+      if (!state.artistMap.has(d.toggleStar)) return;
       const next = new Set(state.starred);
       if (next.has(d.toggleStar)) next.delete(d.toggleStar);
       else next.add(d.toggleStar);
@@ -615,7 +643,8 @@ function bindEvents() {
       const ent = state.artistMap.get(d.selectArtist);
       const clear = button.closest("#soloFilters") && state.artist === d.selectArtist;
       closeModal("memberDialog");
-      updateFilters({ artist: clear ? "全部" : d.selectArtist, group: ent?.group || state.group, starredOnly: false, ticketType: "全部" });
+      const group = ent?.group || (state.group === "十个勤天" ? "全部" : state.group);
+      updateFilters({ artist: clear ? "全部" : d.selectArtist, group, starredOnly: false, ticketType: "全部" });
     }
     if (d.jumpArtistView) {
       resetFilters();

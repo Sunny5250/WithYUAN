@@ -10,6 +10,8 @@ import sqlite3
 import tempfile
 from pathlib import Path
 
+from artists import get_artist_map, tracked_item
+
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 DB_PATH = DATA_DIR / "withyuan.db"
@@ -156,39 +158,6 @@ SEED_EVENTS = [
         "is_manual": 0,
     },
 ]
-
-# Two separate windows in the same Damai announcement. The Maoyan date
-# (2027-01-30) belongs to the performance and is maintained independently.
-SEED_EVENTS.extend(
-    {
-        "uid": f"seed-{date}-zhuoyuan-guangzhou",
-        "title": f"卓沅「K.E.Y」广州站 · {stage}",
-        "category": "开票",
-        "event_date": date,
-        "event_time": "11:16",
-        "end_date": "",
-        "city": "广州",
-        "venue": "大麦 App",
-        "price_info": "",
-        "ticket_url": "",
-        "action_url": "",
-        "sale_status": stage,
-        "source_platform": "票务",
-        "source_name": "大麦广佛",
-        "source_url": "https://www.sina.cn/news/detail/5379992514987937.html",
-        "description": f"卓沅「K.E.Y」广州站，{date} 11:16 {stage}。2027 年 1 月 30 日 19:00 在宝能广州国际体育演艺中心演出。",
-        "cover_url": "",
-        "media_type": "图文",
-        "group_name": "十个勤天",
-        "artist_id": "zhuoyuan",
-        "artist_name": "卓沅",
-        "artists_json": '["zhuoyuan"]',
-        "priority": 2,
-        "is_featured": 0,
-        "is_manual": 0,
-    }
-    for date, stage in (("2026-12-29", "优先购"), ("2026-12-30", "正式预售"))
-)
 
 SEED_FEEDS = [
     {
@@ -622,7 +591,8 @@ def _decode_feed_row(r: sqlite3.Row) -> dict:
     return item
 
 
-def list_events(category: str = "", query: str = "", group: str = "", artist_id: str = "") -> list[dict]:
+def list_events(category: str = "", query: str = "", group: str = "", artist_id: str = "",
+                *, archived: bool = False) -> list[dict]:
     conn = get_conn()
     sql = "SELECT * FROM events WHERE 1=1"
     params: list = []
@@ -636,7 +606,15 @@ def list_events(category: str = "", query: str = "", group: str = "", artist_id:
     rows = conn.execute(sql, params).fetchall()
     conn.close()
 
-    decoded = [_decode_event_row(r) for r in rows]
+    registry = get_artist_map()
+    decoded = []
+    for row in rows:
+        item = _decode_event_row(row)
+        visible = tracked_item(item, registry)
+        if archived and visible is None:
+            decoded.append(item)
+        elif not archived and visible is not None:
+            decoded.append(visible)
     if (group and group != "全部") or (artist_id and artist_id != "全部"):
         decoded = [e for e in decoded if _matches_group_or_artist(e, group, artist_id)]
     # Recovered opening times and corrected dates can differ from the raw SQLite fields.
@@ -898,14 +876,19 @@ def list_feeds(
         sql += " AND (title LIKE ? OR content LIKE ? OR author LIKE ? OR tags LIKE ? OR artist_name LIKE ?)"
         q = f"%{query}%"
         params.extend([q, q, q, q, q])
-    sql += " ORDER BY published_at DESC, priority DESC, id DESC LIMIT ?"
-    params.append(max(limit, 800) if (group and group != "全部") or (artist_id and artist_id != "全部") else limit)
-    rows = conn.execute(sql, params).fetchall()
-    conn.close()
-
-    decoded = [_decode_feed_row(r) for r in rows]
-    if (group and group != "全部") or (artist_id and artist_id != "全部"):
-        decoded = [f for f in decoded if _matches_group_or_artist(f, group, artist_id)][:limit]
+    sql += " ORDER BY published_at DESC, priority DESC, id DESC"
+    # An older SQLite file can contain many retired accounts. Count only visible posts.
+    decoded = []
+    try:
+        registry = get_artist_map()
+        for row in conn.execute(sql, params):
+            if limit >= 0 and len(decoded) >= limit:
+                break
+            item = tracked_item(_decode_feed_row(row), registry)
+            if item and _matches_group_or_artist(item, group, artist_id):
+                decoded.append(item)
+    finally:
+        conn.close()
     return decoded
 
 

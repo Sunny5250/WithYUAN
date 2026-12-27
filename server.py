@@ -113,6 +113,10 @@ class WithYUANHandler(BaseHTTPRequestHandler):
             )
             return
 
+        if path == "/data/previous-events.json":
+            self._send_json(db.list_events(archived=True))
+            return
+
         if path == "/api/events":
             category = qs.get("category", [""])[0]
             q = qs.get("q", [""])[0]
@@ -258,12 +262,12 @@ class WithYUANHandler(BaseHTTPRequestHandler):
         if path == "/api/artists/config":
             try:
                 body = self._read_json()
-                updated = artists_mod.update_artist_settings(
+                artists_mod.update_artist_settings(
                     enabled_map=body.get("enabled_map"),
                     account_updates=body.get("account_updates"),
                     keyword_updates=body.get("keyword_updates"),
                 )
-                self._send_json({"status": "ok", "artists": updated})
+                self._send_json({"status": "ok", "artists": artists_mod.public_artists_payload()})
             except Exception as e:
                 self._send_json({"error": str(e)}, 400)
             return
