@@ -25,6 +25,20 @@
 
 每次构建都会重新生成 `docs/calendars/`。订阅只包含公开日程，个人收藏和手动添加的日程保留在本机。未公布具体时间的日程按全天展示。网页上的关注、收藏、已读和隐藏记录按浏览器保存。
 
+## 关注、追演和回顾
+
+在艺人主页打开「关注偏好」，可以选择想看的内容和添加日历时默认的提醒时间。现有日历订阅沿用订阅时选择的提醒时间。首页「每日速览」根据上次访问时的同步记录展示变化。新增频道及票务状态的判断方式见[公开来源和行程判断](data-sources.md)。
+
+从演出详情选择「加入追演」，也可以在[追演计划](https://sunny5250.github.io/WithYUAN/#plan)手动添加。票夹、关注偏好和追演记录只保存在当前浏览器。清除站点数据会移除这些记录。[年度回顾](https://sunny5250.github.io/WithYUAN/#year)按「已参加」统计。回顾卡在浏览器中生成，只分享汇总数字。
+
+## 构建与发布检查
+
+React 和 Glisse 组件位于 `frontend/`。修改这些组件或依赖后，用 `pnpm install --frozen-lockfile` 和 `pnpm run build` 更新 `static/glass.js` 与 `static/libraries.txt`，提交源文件和生成文件。日常同步直接使用打包好的代码。
+
+导出先生成首屏 `current.json`，内含近期、未来日程和按艺人均衡选取的 96 条动态。网页空闲时再请求 `history.json`。两份数据的批次不一致时，网页尝试读取同一时间的完整快照。完整文件 `site-data.json` 继续用于发布间回填和手动刷新。
+
+推送到 main 后运行 `python3 -m unittest discover` 和 `node --test tests/*.test.js`。每次发布前还会检查脚本语法并运行 `python3 verify_site.py docs`，核对资源、分片、团体名单、公开数据字段和日历 UID。校验失败时保留上次已发布的版本。
+
 ## 排查延迟
 
 先看[公开数据](https://sunny5250.github.io/WithYUAN/data/site-data.json)中的 `sync.synced_at`，再看[工作流记录](https://github.com/Sunny5250/WithYUAN/actions)。日志中出现 `Sync is current` 表示这次检查跳过了重复采集。若没有等待中的补跑任务，可在[补跑工作流](https://github.com/Sunny5250/WithYUAN/actions/workflows/clock.yml)手动启动一批。GitHub 服务中断或持续排队仍可能造成延迟。

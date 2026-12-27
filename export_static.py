@@ -16,6 +16,7 @@ import shutil
 import ssl
 import sys
 import urllib.request
+import zlib
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -94,6 +95,31 @@ def _select_bounded_events(events: list[dict]) -> list[dict]:
 
 def _select_balanced_feeds(feeds: list[dict]) -> list[dict]:
     return db.select_balanced_feeds(feeds, limit=MAX_EXPORT_FEEDS, min_per_artist=MIN_FEEDS_PER_ARTIST)
+
+
+def write_browser_data(payload: dict) -> None:
+    """A short first read, followed by the remainder of the same deployment."""
+    def packed(data):
+        return json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
+
+    def clean(row):
+        return {k: v for k, v in row.items() if k not in ("artists_json", "images_json", "created_at")}
+
+    cutoff = (datetime.fromisoformat(payload["generated_at"]) - timedelta(days=14)).date().isoformat()
+    current = dict(payload, events=[], feeds=[])
+    history = dict(events=[], feeds=[])
+    for ev in payload["events"]:
+        active = (ev.get("end_date") or ev["event_date"]) >= cutoff or ev.get("is_manual")
+        (current if active else history)["events"].append(clean(ev))
+    # Keep a representative set from every artist on the first screen.
+    latest = {row["uid"] for row in db.select_balanced_feeds(payload["feeds"], limit=96, min_per_artist=4)}
+    for entry in payload["feeds"]:
+        (current if entry["uid"] in latest else history)["feeds"].append(clean(entry))
+    # A CDN can serve two different deployments while the new one propagates.
+    batch = f"{zlib.crc32(packed(history)):08x}"
+    for filename, data in (("current", current), ("history", history)):
+        data["history_batch"] = batch
+        (DOCS_DATA_DIR / f"{filename}.json").write_bytes(packed(data))
 
 
 def _seed_new_artists(remote: dict) -> None:
@@ -198,6 +224,7 @@ def export(
     }
     payload["changes"] = update_history(remote, events, payload["generated_at"])
     calendar_count = write_subscriptions(DOCS_DIR / "calendars", payload, remote)
+    write_browser_data(payload)
     out_path = DOCS_DATA_DIR / "site-data.json"
     out_path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     return {

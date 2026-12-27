@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000">
+  <style>
+    .sky {stop-color:#c6dff9} .base {stop-color:#ebf3fc} .mist {stop-color:#f5f8fd}
+    .sun {stop-color:#ffe6ab} .sea {stop-color:#8ebdf1} .edge {stop-color:white}
+    @media (prefers-color-scheme:dark) {
+      .sky {stop-color:#173761} .base {stop-color:#12243a} .mist {stop-color:#0a1421}
+      .sun {stop-color:#765639} .sea {stop-color:#2b5c96} .edge {stop-color:#6089b2}
+    }
+  </style>
+  <defs>
+    <linearGradient id="air" x2=".22" y2="1">
+      <stop class="sky"/><stop offset=".39" class="base"/><stop offset=".92" class="mist"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop class="sun"/><stop offset=".42" class="sun" stop-opacity=".56"/><stop offset="1" class="sun" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fold" x2=".61" y2=".79">
+      <stop class="edge" stop-opacity=".8"/><stop offset=".48" class="edge" stop-opacity=".12"/>
+      <stop offset=".79" class="sea" stop-opacity=".28"/><stop offset="1" class="sea" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".8" y2=".6">
+      <stop class="edge" stop-opacity=".1"/><stop offset=".55" class="edge" stop-opacity=".78"/>
+      <stop offset="1" class="edge" stop-opacity=".03"/>
+    </linearGradient>
+    <radialGradient id="haze">
+      <stop class="sea" stop-opacity=".55"/><stop offset="1" class="sea" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#air)"/>
+  <ellipse cx="1310" cy="60" rx="680" ry="480" fill="url(#light)"/>
+  <ellipse cx="40" cy="410" rx="505" ry="530" fill="url(#haze)"/>
+  <ellipse cx="1660" cy="990" rx="730" ry="550" fill="url(#haze)"/>
+  <g fill="url(#fold)" stroke="url(#rim)" stroke-width="2">
+    <path d="M-100 65 C490 105 390 660 1700 355 L1700 930 C100 1020 658 338 -100 546Z"/>
+    <path d="M-100 770 C287 668 837 762 1088 -40 L1700 -40 C1189 397 1535 955 -100 1020Z" opacity=".6"/>
+    <path d="M465 1100 C998 972 939 643 1700 530 L1700 701 C1544 705 1294 702 841 1100Z"/>
+  </g>
+</svg>

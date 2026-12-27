@@ -14,7 +14,7 @@ CITIES = [
     "昆明", "贵阳", "大连", "沈阳", "哈尔滨", "宁波", "无锡", "济南", "太原", "海口",
     "三亚", "汕头", "洛阳", "邯郸", "大庆", "珠海", "东莞", "常州", "泉州", "南宁",
     "石家庄", "长春", "呼和浩特", "乌鲁木齐", "兰州", "银川", "丽江", "腾冲", "安吉",
-    "澳门", "香港", "台北", "新加坡", "吉隆坡", "曼谷", "东京", "首尔",
+    "澳门", "香港", "台北", "新加坡", "吉隆坡", "曼谷", "东京", "首尔", "衢州",
 ]
 
 VENUE_RE = re.compile(
@@ -220,6 +220,8 @@ def classify_category(text: str) -> str:
         return "路透"
     if any(k in t for k in ("代言", "快闪店", "品牌大使", "品牌挚友", "商务", "夸迪", "利郎", "联名", "品牌活动")):
         return "商务"
+    if any(k in t for k in ("今天好好吃", "音乐缘计划", "你好星期六", "声生不息")):
+        return "综艺"
     if any(k in t for k in ("新单曲", "新歌", "专辑", "EP", "OST", "主题曲", "守护曲", "片尾曲", "插曲", "音源", "打歌", "MV上线")):
         if not any(k in t for k in ("番外篇", "正片", "播出")):
             return "音乐"
@@ -272,11 +274,19 @@ def extract_date_time(
     ref_year = fallback_year or now.year
     ref_month = fallback_month or now.month
 
-    m = re.search(r"(20\d{2})\s*[年./\-]\s*(\d{1,2})\s*[月./\-]\s*(\d{1,2})\s*日?", text)
+    def date_and_time(year, month, day, after):
+        try:
+            date = datetime(year, month, day).date().isoformat()
+        except ValueError:
+            return "", ""
+        # Do not attach the clock from a different date in the same announcement.
+        suffix = re.split(r"(?<!\d)(?:20\d{2}[年./-])?\d{1,2}\s*[月/]\s*\d{1,2}(?!\d)", after, 1)[0]
+        return date, _extract_time(suffix)
+
+    m = re.search(r"(?<!\d)(20\d{2})\s*[年./\-]\s*(\d{1,2})\s*[月./\-]\s*(\d{1,2})(?!\d)\s*日?", text)
     if m:
         y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
-        if 1 <= mo <= 12 and 1 <= d <= 31:
-            return f"{y:04d}-{mo:02d}-{d:02d}", _extract_time(text)
+        return date_and_time(y, mo, d, text[m.end():])
 
     # Check if text contains an explicit campaign/tour year like '2026荒芜之境'
     explicit_years = [int(y) for y in re.findall(r"(?<!\d)(202[5-9])(?!\d)", text)]
@@ -294,7 +304,7 @@ def extract_date_time(
                 y = max(explicit_years) if max(explicit_years) <= ref_year + 1 else ref_year
             else:
                 y = ref_year
-            return f"{y:04d}-{mo:02d}-{d:02d}", _extract_time(text)
+            return date_and_time(y, mo, d, text[m.end():])
 
     return "", ""
 
@@ -413,6 +423,20 @@ def _notice_status(text: str) -> str:
     return ""
 
 
+def _popup_interval(event: dict, text: str) -> None:
+    """Recover the explicit opening span only for a labelled pop-up, not ticket sales."""
+    period = re.search(
+        r"快闪时间[：:\s]*(20\d\d[.年/-]\d\d?[.月/-]\d\d?)日?\s*[-~至—]\s*"
+        r"(20\d\d[.年/-]\d\d?[.月/-]\d\d?)日?\s*(\d\d?[:：]\d\d)?", text)
+    if not period:
+        return
+    start, end = (extract_date_time(value)[0] for value in period.groups()[:2])
+    if start and end and start == event.get("event_date") and end > start:
+        event["end_date"] = end
+        if period[3]:
+            event["event_time"] = _extract_time(period[3])
+
+
 def repair_event_details(event: dict) -> None:
     """Correct legacy parsed fields without overwriting manual or structured ticket data."""
     if event.get("is_manual"):
@@ -427,6 +451,21 @@ def repair_event_details(event: dict) -> None:
         return
     text = _feed_text(event.get("title") or "", event.get("description") or "")
     date = event.get("event_date") or ""
+    if event.get("source_platform") == "微博":
+        if event.get("category") in ("物料", "影视") and classify_category(text) == "综艺":
+            event["category"] = "综艺"
+        if (event.get("venue") or "").startswith("衢州市"):
+            event["city"] = "衢州"
+        if "快闪时间" in text and "快闪地址" in text:
+            _popup_interval(event, text)
+            event["category"] = "活动"
+        # Some older builds copied the sale clock and platform to an unrelated
+        # performance post on the same day. Only reset the unsupported generic fields.
+        if (event.get("category") == "演出" and event.get("venue") in ("大麦", "猫眼")
+                and event.get("sale_status") == "即将开票" and not _extract_time(text)
+                and event.get("ticket_url") in ("https://www.damai.cn/", "https://show.maoyan.com/")
+                and not any(k in text for k in TICKET_TERMS)):
+            event.update(venue="", ticket_url="", action_url="", sale_status="", event_time="")
     if re.fullmatch(r"\d{4}-12-31", date) and "跨年" in text:
         year = int(date[:4])
         # Legacy events don't carry a post date. Only backdate an explicit welcome to the incoming year.

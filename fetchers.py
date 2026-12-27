@@ -28,8 +28,9 @@ from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 
 import artists as artists_mod
-from db import get_settings, list_feeds, make_uid, set_last_sync, upsert_event, upsert_feed
+from db import get_settings, list_feeds, make_uid, set_last_sync, upsert_batch
 from media_extract import enrich_feed_images, sina_post_chunks
+from public_channels import CHANNELS, CHANNEL_NAMES, channel_artists
 from music_catalog import apple_works, cached_works, netease_works, release_feeds
 from parser import (
     AMBIGUOUS_ALIASES,
@@ -119,17 +120,20 @@ def _extract_images_from_html(fragment: str) -> list[str]:
 
 def _parse_date(raw: str) -> str:
     if not raw:
-        return datetime.now().strftime("%Y-%m-%d %H:%M")
+        return ""
     try:
         dt = parsedate_to_datetime(raw)
         if dt.tzinfo is not None:
             dt = dt.astimezone().replace(tzinfo=None)
         return dt.strftime("%Y-%m-%d %H:%M")
     except Exception:
-        m = re.search(r"(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?", raw)
-        if m:
-            return f"{m.group(1)} {m.group(2) or '00:00'}"
-        return datetime.now().strftime("%Y-%m-%d %H:%M")
+        try:
+            dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            if dt.tzinfo:
+                dt = dt.astimezone()
+            return dt.strftime("%Y-%m-%d %H:%M")
+        except ValueError:
+            return ""
 
 
 def _extract_tags(text: str) -> str:
@@ -145,32 +149,37 @@ def _extract_tags(text: str) -> str:
 def _is_within_days(pub_str: str, days: int) -> bool:
     try:
         dt = datetime.strptime(pub_str[:10], "%Y-%m-%d")
-        return dt >= datetime.now() - timedelta(days=days)
-    except Exception:
-        return True
+        today = datetime.now().date()
+        return today - timedelta(days=days) <= dt.date() <= today + timedelta(days=1)
+    except (TypeError, ValueError):
+        return False
 
 
 def fetch_sina_media(
     mirror_url: str,
     author_label: str,
-    artist: dict,
+    artist: dict | None,
     account_role: str = "官方",
     roster: list[dict] | None = None,
 ) -> list[dict]:
     """Fetch Weibo posts & images via Sina mobile mirror (zero login required)."""
     items: list[dict] = []
     page = _http_get(mirror_url, headers={"User-Agent": MOBILE_UA}, timeout=10)
-    if "<title>手机新浪网</title>" in page:
-        return []
+    chunks = sina_post_chunks(page)
+    if not chunks or "<title>手机新浪网</title>" in page:
+        raise ValueError("Sina timeline unavailable")
+    if artist is None and f"<title>{author_label}的微博_新浪新闻</title>" not in page:
+        raise ValueError("Unexpected public channel identity")
 
-    for chunk, detail_url in sina_post_chunks(page):
+    for chunk, detail_url in chunks:
         m_date = re.match(r"(202[5-9]-\d{2}-\d{2}\s+\d{2}:\d{2})", chunk)
         if not m_date:
             continue
         pub_time = m_date.group(1)
         imgs = _extract_images_from_html(chunk)
         post_url = detail_url or mirror_url
-        plain = _strip_tags(chunk[m_date.end():])
+        post = re.search(r'<div class="post-text">(.*?)</div>', chunk, re.S)
+        plain = _strip_tags(post[1] if post else chunk[m_date.end():])
         body = re.sub(r"\s+", " ", plain).strip()
         body = re.sub(
             r"^来自\s*(?:[\u4e00-\u9fa5A-Za-z0-9_\-\s]{1,28}?(?:iPhone客户端|Android客户端|客户端|微博网页版|微博桌面|微博极速版|微博国际版|微博轻享版|iPhone(?:\s*\d+(?:\s*(?:Pro|Max|Plus|Mini|Air))*)?|Android|HarmonyOS|超话)|[^\s]+)\s*",
@@ -182,13 +191,21 @@ def fetch_sina_media(
         if len(body) < 8:
             continue
 
-        cat = classify_category(f"{author_label} {body}")
+        # Shared channels mention many artists and may have no relevant posts.
+        # Only an artist's own account has an implicit artist attribution.
+        credits = channel_artists(body, roster or []) if artist is None else roster
+        group_name, artist_id, artist_name, matched_ids = match_artists(
+            body if artist is None else f"{author_label} {body}",
+            default_artist_id=artist["id"] if artist else "", artists=credits
+        )
+        if not artist_id:
+            continue
+        cat = classify_category(body if artist is None else f"{author_label} {body}")
+        if artist is None and cat == "物料" and author_label in ("声生不息官微", "音乐缘计划", "湖南卫视你好星期六"):
+            cat = "综艺"
         if account_role == "周边/IP" and cat == "物料":
             cat = "周边预售"
 
-        group_name, artist_id, artist_name, matched_ids = match_artists(
-            f"{author_label} {body}", default_artist_id=artist["id"], artists=roster
-        )
         priority = compute_priority(cat, body)
         media_type = detect_media_type(body)
 
@@ -216,6 +233,20 @@ def fetch_sina_media(
             }
         )
     return items
+
+
+def _timeline(mirror_id, account, artist, roster, cookie):
+    """Only a configured account ID can use the optional, first-party API."""
+    label, role = account["name"], account.get("role", "本人")
+    try:
+        return fetch_sina_media(f"https://www.sina.cn/media/{mirror_id}", label, artist, role, roster), False
+    except (ValueError, OSError, RuntimeError, http.client.HTTPException):
+        if not cookie or not account.get("weibo_uid"):
+            raise
+    backup = fetch_weibo_api(account["weibo_uid"], label, artist, cookie, role, roster)
+    if not backup:
+        raise ValueError("Both Weibo timelines unavailable")
+    return backup, True
 
 
 def fetch_weibo_api(
@@ -286,25 +317,26 @@ def fetch_weibo_api(
 def _parse_maoyan_time_range(raw: str) -> tuple[str, str, str]:
     """Parse Maoyan showTimeRange like '2026.12.31 19:30 周四' or '2026.12.31 / 2027.01.01'."""
     s = raw or ""
-    dates = re.findall(r"(202[5-9])[./\-](\d{1,2})[./\-](\d{1,2})", s)
+    dates = list(re.finditer(r"(?<!\d)(20\d\d)[./-](\d{1,2})[./-](\d{1,2})(?!\d)", s))
     if not dates:
         return "", "", ""
-    y1, m1, d1 = dates[0]
-    start_date = f"{int(y1):04d}-{int(m1):02d}-{int(d1):02d}"
-    end_date = ""
-    if len(dates) >= 2:
-        y2, m2, d2 = dates[-1]
-        end_date = f"{int(y2):04d}-{int(m2):02d}-{int(d2):02d}"
-    else:
-        m_short = re.search(r"[/\-~至]\s*(\d{1,2})[./](\d{1,2})\b", s)
-        if m_short:
-            end_m, end_d = int(m_short.group(1)), int(m_short.group(2))
-            end_y = int(y1) + (1 if end_m < int(m1) else 0)
-            end_date = f"{end_y:04d}-{end_m:02d}-{end_d:02d}"
+    try:
+        start = datetime(*map(int, dates[0].groups())).date()
+        end = datetime(*map(int, dates[-1].groups())).date()
+        if len(dates) == 1:
+            # Never parse the month/day inside the start date as a second date.
+            short = re.search(r"[/\-~至]\s*(\d{1,2})[./](\d{1,2})(?!\d)", s[dates[0].end():])
+            if short:
+                month, day = map(int, short.groups())
+                end = start.replace(year=start.year + (month < start.month), month=month, day=day)
+    except ValueError:
+        return "", "", ""
+    if end < start:
+        return "", "", ""
 
     t_m = re.search(r"\b([01]?\d|2[0-3]):([0-5]\d)\b", s)
     ev_time = f"{int(t_m.group(1)):02d}:{t_m.group(2)}" if t_m else ""
-    return start_date, ev_time, end_date
+    return start.isoformat(), ev_time, end.isoformat() if end > start else ""
 
 
 def _maoyan_status_info(ticket_status: int, event_date: str) -> tuple[str, str, int]:
@@ -317,7 +349,7 @@ def _maoyan_status_info(ticket_status: int, event_date: str) -> tuple[str, str, 
         return "售票中", "演出", 2
     if ticket_status in (4, 12):
         return "缺货登记", "演出", 1
-    return "待开票", "演出", 1
+    return "票务信息", "演出", 1
 
 
 def fetch_maoyan_shows(artists: list[dict]) -> tuple[list[dict], list[dict]]:
@@ -336,7 +368,9 @@ def fetch_maoyan_shows(artists: list[dict]) -> tuple[list[dict], list[dict]]:
         )
         raw = _http_get(url, timeout=10)
         data = json.loads(raw).get("data") or {}
-        return ent, list(data.get("performanceVOList") or [])
+        if not isinstance(data.get("performanceVOList"), list):
+            raise ValueError("Invalid Maoyan search response")
+        return ent, data["performanceVOList"]
 
     enabled_artists = [a for a in artists if a.get("enabled", True) and (a.get("maoyan_keyword") or a.get("name"))]
     success_queries = 0
@@ -518,10 +552,9 @@ def _music_fallback(roster: list[dict], report: dict, feeds: list[dict]) -> None
 
 def _parse_rss_items(raw_xml: str, default_platform: str, source_url: str) -> list[dict]:
     entries_out: list[dict] = []
-    try:
-        root = ET.fromstring(raw_xml)
-    except ET.ParseError:
-        return []
+    root = ET.fromstring(raw_xml)
+    if root.tag.split("}")[-1].lower() not in ("rss", "feed", "rdf"):
+        raise ValueError("Expected an RSS or Atom feed")
 
     entries = root.findall(".//item")
     is_atom = False
@@ -578,7 +611,8 @@ def _parse_rss_items(raw_xml: str, default_platform: str, source_url: str) -> li
     return entries_out
 
 
-def fetch_news_rss(artist: dict, roster: list[dict] | None = None, recent_days: int = 45) -> list[dict]:
+def fetch_news_rss(artist: dict, roster: list[dict] | None = None, recent_days: int = 45,
+                   *, report: dict | None = None) -> list[dict]:
     """Fetch targeted Google News RSS (primary) with Bing News simple fallback for an artist."""
     queries = list(artist.get("news_queries") or [])
     if not queries:
@@ -605,6 +639,8 @@ def fetch_news_rss(artist: dict, roster: list[dict] | None = None, recent_days: 
             try:
                 raw = _http_get(b_url, timeout=9)
                 parsed = _parse_rss_items(raw, "新闻", b_url)
+                if report is not None:
+                    report["status"] = "fallback"
                 ok_calls += 1
             except Exception:
                 continue
@@ -720,27 +756,23 @@ def run_sync(include_xhs: bool = False) -> dict:
     weibo_cookie = str(settings.get("weibo_cookie") or "").strip()
 
     tasks = []
+    news_reports = {}
 
     with ThreadPoolExecutor(max_workers=8) as ex:
-        # 1. Weibo via Sina mobile mirror (and optional m.weibo.cn Cookie API)
-        if sources.get("weibo_sina", True):
-            for ent in enabled_roster:
+        # Interleave hosts so all workers don't wait behind the same per-host
+        # semaphore. Each artist's accounts still run in registry order.
+        if sources.get("maoyan", True) and enabled_roster:
+            tasks.append(("maoyan", "maoyan", ex.submit(fetch_maoyan_shows, enabled_roster)))
+        for ent in enabled_roster:
+            if sources.get("weibo_sina", True):
                 for acc in ent.get("accounts") or []:
                     if not acc.get("enabled", True) or acc.get("platform") != "微博":
                         continue
                     mid = str(acc.get("sina_media_id") or "").strip()
                     wuid = str(acc.get("weibo_uid") or "").strip()
                     if mid:
-                        url = f"https://www.sina.cn/media/{mid}"
-                        fut = ex.submit(
-                            fetch_sina_media,
-                            url,
-                            acc["name"],
-                            ent,
-                            acc.get("role", "官方"),
-                            roster,
-                        )
-                        tasks.append((acc["id"], "feed", fut))
+                        fut = ex.submit(_timeline, mid, acc, ent, roster, weibo_cookie)
+                        tasks.append((acc["id"], "timeline", fut))
                     elif wuid and weibo_cookie:
                         fut = ex.submit(
                             fetch_weibo_api,
@@ -753,23 +785,22 @@ def run_sync(include_xhs: bool = False) -> dict:
                         )
                         tasks.append((acc["id"], "feed", fut))
 
-        # 2. Maoyan live shows (runs its own bounded pool internally)
-        if sources.get("maoyan", True) and enabled_roster:
-            tasks.append(("maoyan", "maoyan", ex.submit(fetch_maoyan_shows, enabled_roster)))
+            if sources.get("netease", True) and ent.get("netease_artist_id"):
+                tasks.append((f"ncm-{ent['id']}", "feed", ex.submit(fetch_netease_releases, ent)))
+            if sources.get("news_rss", True) and ent.get("news_queries"):
+                key = f"news-{ent['id']}"
+                news_reports[key] = {}
+                tasks.append((key, "feed", ex.submit(fetch_news_rss, ent, roster, report=news_reports[key])))
 
-        # 3. NetEase Cloud Music recent releases
-        if sources.get("netease", True):
-            for ent in enabled_roster:
-                if ent.get("netease_artist_id"):
-                    tasks.append((f"ncm-{ent['id']}", "feed", ex.submit(fetch_netease_releases, ent)))
+        # One public timeline per issuer, not one request per artist. Do not
+        # send login cookies to any of these public channels.
+        if sources.get("weibo_sina", True) and enabled_roster:
+            for mid, (name, role) in CHANNELS.items():
+                fut = ex.submit(fetch_sina_media, f"https://www.sina.cn/media/{mid}",
+                                name, None, role, enabled_roster)
+                tasks.append((f"channel-{mid}", "feed", fut))
 
-        # 4. News RSS (targeted at 开票 / 周边预售 / 路演 / 活动)
-        if sources.get("news_rss", True):
-            for ent in enabled_roster:
-                if ent.get("news_queries"):
-                    tasks.append((f"news-{ent['id']}", "feed", ex.submit(fetch_news_rss, ent, roster)))
-
-        # 5. Custom RSS / RSSHub URLs
+        # Custom RSS / RSSHub URLs
         for idx, u in enumerate(settings.get("rsshub_urls") or []):
             tasks.append((f"custom-rss-{idx}", "feed", ex.submit(fetch_custom_rss, u, roster=roster)))
 
@@ -782,14 +813,19 @@ def run_sync(include_xhs: bool = False) -> dict:
                     collected_feeds.extend(fds)
                     source_report[key] = {"ok": True, "events": len(evs), "count": len(fds)}
                 else:
+                    used_backup = False
+                    if kind == "timeline":
+                        res, used_backup = res
                     collected_feeds.extend(res)
-                    source_report[key] = {"ok": True, "count": len(res)}
+                    source_report[key] = {"ok": True, "count": len(res), **news_reports.get(key, {})}
+                    if used_backup:
+                        source_report[key]["status"] = "fallback"
             except Exception as e:
-                source_report[key] = {"ok": False, "count": 0, "error": str(e)}
+                source_report[key] = {"ok": False, "count": 0, "status": "unavailable", "error": str(e)}
 
     _music_fallback(enabled_roster, source_report, collected_feeds)
 
-    # 6. Local-only on-demand Xiaohongshu browser sync (never in background loop or CI)
+    # Local-only on-demand Xiaohongshu browser sync (never in background loop or CI)
     if include_xhs and sources.get("xhs_browser", True):
         try:
             from xhs_browser import fetch_xhs_via_browser
@@ -808,28 +844,29 @@ def run_sync(include_xhs: bool = False) -> dict:
 
     thumbnails = {row["uid"] for row in list_feeds(limit=1200) if row.get("cover_url")}
     enrich_feed_images(collected_feeds, _http_get, MOBILE_UA, thumbnails)
-    new_feeds = 0
-    new_events = 0
-
-    for ev in collected_events:
-        if upsert_event(ev):
-            new_events += 1
-
     for fd in collected_feeds:
-        if upsert_feed(fd):
-            new_feeds += 1
         if fd.get("platform") not in ("猫眼", "网易云", "Apple Music"):
-            ev = extract_event_from_feed(fd, artists=roster)
-            if ev and upsert_event(ev):
-                new_events += 1
+            credits = roster
+            if fd.get("platform") == "微博" and fd.get("author") in CHANNEL_NAMES:
+                # The public-issuer pass has already resolved explicit credits.
+                # Do not expand aliases or turn a mixed sales roundup into one date.
+                credits = [entry for entry in enabled_roster if entry["id"] in fd["artists"]]
+                if fd.get("account_role") == "票务" and re.search(
+                    r"开票日历|开票汇总|开票合集|开票播报|抢票日历|抢票播报", fd["content"]
+                ):
+                    continue
+            ev = extract_event_from_feed(fd, artists=credits)
+            if ev:
+                collected_events.append(ev)
 
+    added = upsert_batch(collected_events, collected_feeds)
     ok_sources = sum(1 for v in source_report.values() if v.get("ok"))
     status = {
         "synced_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "duration_sec": round(time.time() - t0, 1),
         "fetched_total": len(collected_feeds),
-        "new_feeds": new_feeds,
-        "new_events": new_events,
+        "new_feeds": added["feeds"],
+        "new_events": added["events"],
         "sources_ok": ok_sources,
         "sources_total": len(source_report),
         "sources": source_report,

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#faf9f6" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#ebf3fc" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#111c2b" media="(prefers-color-scheme: dark)" />
   <meta name="description" content="查看 0713 再就业男团、十个勤天、黄子弘凡、虞书欣、田曦薇和毛晓彤的演出、开票与周边动态，收藏喜欢的日程。" />
   <title>WithYUAN · 演出与活动日程</title>
@@ -12,15 +12,20 @@
   <link rel="stylesheet" href="./social.css" />
   <link rel="stylesheet" href="./subscriptions.css" />
   <link rel="stylesheet" href="./hub.css" />
+  <link rel="stylesheet" href="./briefs.css" />
+  <link rel="stylesheet" href="./plan.css" />
+  <link rel="stylesheet" href="./liquid.css" />
+  <link rel="preload" href="./glass.js" as="script" />
 </head>
 <body>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./sky.svg?dark" /><img id="sky" src="./sky.svg" data-glisse-backdrop="" alt="" fetchpriority="high" /></picture>
   <header class="topbar">
     <div class="container topbar-inner">
       <a href="#home" class="brand" id="brandLink" aria-label="WithYUAN 首页">
         <img src="./logo-daidai.svg" alt="" width="40" height="40" />
         <span>WithYUAN<small class="sync-stamp" id="syncStampMobile"></small></span>
       </a>
-      <nav class="nav-tabs" aria-label="主导航">
+      <nav id="navigation" class="nav-tabs" aria-label="主导航">
         <a href="#schedule" data-view="schedule"><i data-icon="list"></i>日程</a>
         <a href="#feed" data-view="feed"><i data-icon="radio"></i>动态</a>
         <a href="#tickets" data-view="tickets"><i data-icon="ticket"></i>票务</a>
@@ -28,7 +33,7 @@
         <a href="#accounts" data-view="accounts"><i data-icon="users"></i>账号</a>
         <a href="#home" data-view="home" aria-current="page"><i data-icon="heart"></i>我的</a>
       </nav>
-      <div class="topbar-actions">
+      <div class="topbar-actions" id="actions">
         <button class="icon-btn" id="mobileSearch" aria-label="搜索" aria-expanded="false" aria-controls="searchBox"><i data-icon="search"></i></button>
         <label class="search-box" id="searchBox">
           <i data-icon="search"></i>
@@ -61,14 +66,17 @@
 
     <div id="soloFilters" role="group" aria-label="个人艺人" hidden></div>
     <div id="artistContext" hidden></div>
-    <div id="loading" class="empty-state" role="status">正在加载日程…</div>
+    <div id="loading" class="loading-preview" role="status" aria-label="正在加载日程">
+      <span></span><span></span><span></span><span></span><span></span>
+    </div>
     <noscript>请启用 JavaScript 查看日程</noscript>
 
     <div id="views" hidden>
       <section class="view" id="view-home" aria-label="我的关注" hidden></section>
       <section class="view" id="view-profile" aria-label="艺人主页" hidden></section>
+      <section class="view" id="view-plan" aria-label="追演计划及年度回顾" hidden></section>
       <section class="view" id="view-tickets" aria-label="票务中心" hidden></section>
-      <section class="view" id="view-schedule" aria-label="日程">
+      <section class="view" id="view-schedule" aria-label="日程" hidden>
         <div id="spotlightMount"></div>
         <div class="schedule-layout">
           <div class="agenda">
@@ -164,6 +172,7 @@
       </section>
     </div>
   </main>
+  <div id="modalRoot"></div>
 
   <dialog class="modal" id="memberDialog" aria-labelledby="memberTitle">
     <div class="modal-header">
@@ -351,17 +360,21 @@
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite">
     <span id="toastText"></span>
+    <button type="button" id="undoAction" hidden>撤销</button>
     <a id="syncAction" href="https://github.com/Sunny5250/WithYUAN/actions/workflows/deploy.yml" target="_blank" rel="noopener noreferrer"
        title="仓库维护者可在 GitHub 选择 Run workflow" hidden>去 GitHub 同步 ↗</a>
   </div>
   <script src="./calendar.js"></script>
   <script src="./accounts.js"></script>
   <script src="./schedule.js"></script>
+  <script src="./preferences.js"></script>
   <script src="./feed.js"></script>
   <script src="./settings.js"></script>
   <script src="./subscriptions.js"></script>
   <script src="./tickets.js"></script>
   <script src="./hub.js"></script>
+  <script src="./history.js"></script>
   <script src="./app.js"></script>
+  <script src="./glass.js"></script>
 </body>
 </html>

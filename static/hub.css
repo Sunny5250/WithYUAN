@@ -221,7 +221,7 @@
     --blue: #a7cffc; --navy: #285380; --green: #40715a;
     --line: #2c3e55; --pale: #263e5a; --soft: #253549;
   }
-  dialog { background: var(--surface); }
+  dialog:where(.modal,.drawer) { background: var(--surface); }
   .brand { color: var(--ink); }
   .toast { background: #293f59; }
   .btn-primary:hover { background: #34699b; }

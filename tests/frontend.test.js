@@ -4,7 +4,7 @@ const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { createContext, Script, runInContext } = require("node:vm");
 
-const scripts = ["calendar", "accounts", "schedule", "feed", "settings", "subscriptions", "tickets", "hub", "app"].map((name) => {
+const scripts = ["calendar", "accounts", "schedule", "preferences", "feed", "settings", "subscriptions", "tickets", "hub", "history", "app"].map((name) => {
   const filename = join(__dirname, "../static", name + ".js");
   return new Script(readFileSync(filename, "utf8"), { filename });
 });
@@ -196,13 +196,13 @@ test("Pages reads the project-relative snapshot once and searching stays offline
   const calls = [];
   app.fetch = async (url) => {
     calls.push(url);
-    return { ok: true, json: () => ({ feeds: [], events: [], artists: [] }) };
+    return { ok: true, json: () => ({ feeds: [], events: [], artists: [], history_batch:"current" }) };
   };
   await app.readData();
   app.state.loaded = true;
   app.updateFilters({ query: "新歌" });
   app.updateFilters({ query: "新歌 上线" });
-  assert.deepEqual(calls, ["./data/site-data.json"]);
+  assert.deepEqual(calls, ["./data/current.json"]);
 });
 
 test("temporary local API failures never redirect saved changes to the browser", async () => {
@@ -354,4 +354,59 @@ test("artist works deduplicates feed and catalog entries and retains nested titl
   assert.equal(works[0].title, "《片名》原声带");
   assert.equal(works[0].url,fresh.url);
   for (const id of ["0713","tianxiwei","maoxiaotong","yushuxin"]) assert.ok(artistWorks({id},[]).length);
+});
+test("a merged announcement keeps its primary ID, other artists and pre-existing bookmarks", () => {
+  const app = frontend();
+  const ev = {occurrence_key:"concert", title:"演出官宣", event_date:"2027-01-01"};
+  const rows = app.groupAnnouncements([
+    {...ev, uid:"shared", artist_id:"a", priority:3, group_name:"0713"},
+    {...ev, uid:"concert", artist_id:"b", display_title:"跨年之夜", group_name:"个人艺人"},
+  ]);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].uid,"concert");
+  assert.equal(rows[0].priority,3);
+  assert.equal(rows[0].group_name,"跨团");
+  assert.deepEqual([...rows[0].artists],["a","b"]);
+  assert.equal(app.eventTitle(rows[0]),"跨年之夜");
+  app.state.saved.add("shared");
+  assert.ok(app.isSaved(rows[0]));
+});
+
+test("bookmark undo targets the original record even if a sync changed its numeric id", () => {
+  const app = frontend();
+  let undo;
+  app.showToast = (message,_,callback) => {undo = callback;};
+  app.state.events = [{id:12,uid:"one"}];
+  app.toggleBookmark("12");
+  assert.ok(app.state.saved.has("one"));
+  app.state.events = [{id:12,uid:"other"}, {id:88,uid:"one"}];
+  undo();
+  assert.equal(app.state.saved.size,0);
+});
+
+test("day swipes cross month, leap year, and year boundaries", () => {
+  const {shiftDate} = frontend();
+  assert.equal(shiftDate("2026-12-31",1),"2027-01-01");
+  assert.equal(shiftDate("2024-03-01",-1),"2024-02-29");
+  assert.equal(shiftDate("2026-03-01",-1),"2026-02-28");
+});
+
+test("history from a different deployment falls back to the same complete snapshot", async () => {
+  const app = frontend();
+  const data = {history_batch:"one",generated_at:"2026-12-28 12:00",changes:[],feeds:[],events:[]};
+  const calls = [];
+  app.jsonRequest = async path => {
+    calls.push(path);
+    if (path.includes("history.json")) return {history_batch:"two", events:[],feeds:[]};
+    return {...data, events:[{uid:"event"}],feeds:[{uid:"item"},{uid:"old",artist_id:"lihao"}]};
+  };
+  Object.assign(app.state,{view:"home",historyBatch:"one",sync:{}});
+  app.window = {requestIdleCallback(){}};
+  app.requestIdleCallback = () => {};
+  app.scheduleHistory(data);
+  const result = await Promise.all([app.ensureHistory(),app.ensureHistory()]);
+  assert.deepEqual(result,[true,true]);
+  assert.deepEqual(calls,["./data/history.json?batch=one","./data/site-data.json"]);
+  assert.deepEqual(app.state.feeds.map(x=>x.uid),["item"]);
+  assert.equal(app.state.historyBatch,"");
 });

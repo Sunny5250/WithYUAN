@@ -53,10 +53,12 @@ class TestMultiSourceFetchers(unittest.TestCase):
 
         self.assertEqual(set(status["sources"]), {
             "maoyan", "wb-sgqt", "news-sgqt", "ncm-sgqt", "wb-zhangyuan", "news-zhangyuan", "ncm-zhangyuan",
+            *(f"channel-{mid}" for mid in fetchers.CHANNELS),
         })
         self.assertEqual({a["id"] for a in maoyan.call_args.args[0]}, {"sgqt", "zhangyuan"})
         for call in sina.call_args_list + news.call_args_list:
-            self.assertEqual(call.args[-1], roster)
+            shared = len(call.args) == 5 and call.args[2] is None
+            self.assertEqual(call.args[-1], fetchers.artists_mod.tracked_artists(roster) if shared else roster)
 
     def test_xhs_legacy_sgqt_selections_become_one_group_target(self):
         roster = fetchers.artists_mod.load_artists()
@@ -205,6 +207,16 @@ class TestMultiSourceFetchers(unittest.TestCase):
             events, _ = fetchers.fetch_maoyan_shows([artist])
         self.assertEqual([e["sale_status"] for e in events], ["即将开票", "缺货登记", "已售罄"])
         self.assertTrue(all(e["category"] == "演出" and e["event_time"] == "19:30" for e in events))
+
+    def test_maoyan_rejects_invalid_intervals_and_unusable_api_payloads(self):
+        parse = fetchers._parse_maoyan_time_range
+        self.assertEqual(parse("2027.01.09 19:30"), ("2027-01-09", "19:30", ""))
+        self.assertEqual(parse("2026.12.31 / 01.01"), ("2026-12-31", "", "2027-01-01"))
+        for invalid in ("2027.02.29 19:30", "2027.01.19 / 2027.01.18"):
+            self.assertEqual(parse(invalid), ("", "", ""))
+        with mock.patch.object(fetchers, "_http_get", return_value='{"code":403}'):
+            with self.assertRaises(RuntimeError):
+                fetchers.fetch_maoyan_shows([{"id": "luhu", "name": "陆虎", "group": "0713"}])
 
     def test_news_rss_drops_luhu_car_noise_and_keeps_real_news(self):
         pub_now = datetime.now().strftime("%a, %d %b %Y %H:%M:%S +0800")

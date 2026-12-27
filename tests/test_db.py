@@ -181,6 +181,40 @@ class TestDBUpgrade(unittest.TestCase):
         self.assertEqual((shows[0]["event_date"], shows[0]["event_time"], shows[0]["sale_status"]),
                          ("2027-04-07", "20:00", "售票中"))
 
+    def test_merged_maoyan_project_moves_without_losing_favourite(self):
+        db.init_db()
+        old = dict(uid="ev-original", title="演唱会旧场次", category="演出", event_date="2027-03-02",
+                   source_platform="微博", source_name="张远工作室", source_url="https://www.sina.cn/media/6297785592",
+                   ticket_url="https://show.maoyan.com/qqw#/detail/123?old=1", sale_status="缺货登记", city="北京")
+        updated = dict(old, uid="maoyan-123", source_platform="猫眼", title="演唱会新场次", event_date="2027-04-07",
+                       event_time="19:30", ticket_url="https://show.maoyan.com/qqw#/detail/123", sale_status="售票中")
+        self.assertTrue(db.upsert_event(old))
+        new_poll = dict(updated, event_date=old["event_date"], event_time="")
+        self.assertFalse(db.upsert_event(new_poll))
+        self.assertEqual(next(r["title"] for r in db.list_events() if r["uid"] == old["uid"]), old["title"])
+        self.assertFalse(db.upsert_event(updated))
+        items = [row for row in db.list_events() if row["uid"] in ("maoyan-123", "ev-original")]
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["uid"], "ev-original")
+        self.assertEqual(items[0]["event_date"], "2027-04-07")
+        self.assertEqual(items[0]["sale_status"], "售票中")
+        self.assertEqual(items[0]["source_url"], old["source_url"])
+
+    def test_batch_keeps_existing_feed_uid_and_rolls_back_on_write_failure(self):
+        db.init_db()
+        post = dict(uid="sina-old", author="张远工作室", platform="微博", published_at="2027-01-01 09:00",
+                    content="18 Pro 这里是原始正文", url="https://www.sina.cn/news/detail/4321.html")
+        db.upsert_feed(post)
+        db.upsert_batch([], [dict(post, uid="sina-new", content="这里是原始正文")])
+        rows = [row for row in db.list_feeds() if row["url"] == post["url"]]
+        self.assertEqual([(r["uid"], r["content"]) for r in rows], [("sina-old", "这里是原始正文")])
+        valid = dict(uid="ev-batched", title="第一批活动", event_date="2027-02-28")
+        invalid = dict(valid, uid="ev-invalid", event_date="2027-02-29")
+        self.assertEqual(db.hydrate_from_site_data(dict(events=[invalid])), {"events": 0, "feeds": 0})
+        with self.assertRaises(KeyError):
+            db.upsert_batch([valid], [{"uid": "missing-content"}])
+        self.assertNotIn(valid["uid"], [row["uid"] for row in db.list_events()])
+
     def test_retired_sale_windows_only_available_to_old_bookmarks(self):
         db.init_db()
         for day, status in (("2026-12-29", "优先购"), ("2026-12-30", "正式预售")):

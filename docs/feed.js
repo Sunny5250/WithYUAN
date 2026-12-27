@@ -1,7 +1,7 @@
 // A numeric row ID can change on each Pages build. Keep activity against the source UID.
 const feedActivity = {
   known: null, fresh: new Set(), read: new Set(), hidden: new Set(),
-  links: new Map(), byUid: new Map(), order: "官方优先",
+  links: new Map(), byUid: new Map(), order: "智能排序",
 };
 const FEED_HISTORY_KEYS = {
   read: "withyuan_read_posts_v1", hidden: "withyuan_hidden_posts_v1", known: "withyuan_known_posts_v1",
@@ -21,12 +21,14 @@ function isNewFeed(feed) {
   return postKeys(feed).some(key => feedActivity.fresh.has(key) && !feedActivity.read.has(key) && !feedActivity.hidden.has(key));
 }
 
-function initFeedState(feeds) {
+function initFeedState(feeds, archived = false) {
+  // A visit compares snapshots only once. Loading the history shard is not a new visit.
+  if (!archived && typeof rememberBriefVisit === "function") rememberBriefVisit();
   if (!feedActivity.known) {
     for (const [kind, key] of Object.entries(FEED_HISTORY_KEYS)) feedActivity[kind] = new Set(storedList(key));
   }
   const { known, fresh, links, byUid } = feedActivity;
-  if (known.size) {
+  if (!archived && known.size) {
     for (const key of feeds.map(feedKey)) if (!known.has(key)) fresh.add(key);
   }
   // Preserve older IDs through short source outages and changes to the 360-post export window.
@@ -109,7 +111,45 @@ function samePost(left, right) {
   return shared / Math.max(source.size, target.size) >= 0.84;
 }
 
-function getSocialItems(feeds, { hidden = false, order = "官方优先" } = {}) {
+// Timestamps in the public data are Beijing local time. Keep the exact date as a tooltip.
+function feedEpoch(time) {
+  if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(time)) return NaN;
+  return Date.parse(time.replace(" ", "T") + "+08:00");
+}
+
+function relativeFeedTime(time, now = Date.now()) {
+  const epoch = feedEpoch(time);
+  const age = now - epoch;
+  if (!Number.isFinite(age) || age < 0) return (time || "").slice(5, 16);
+  const min = Math.floor(age / 60000);
+  if (min < 1) return "刚刚";
+  if (min < 60) return min + " 分钟前";
+  const day = t => Math.floor((t + 8 * 3600000) / 86400000);
+  if (day(now) === day(epoch)) return Math.floor(min / 60) + " 小时前";
+  if (day(now) === day(epoch) + 1) return "昨天 " + time.slice(11, 16);
+  const year = new Date(now + 8 * 3600000).getUTCFullYear();
+  return time.slice(0, 4) === String(year) ? time.slice(5, 16) : time.slice(0, 10);
+}
+
+// Hours, not permanent boosts. Routine posts naturally catch up with an old announcement.
+function feedRank(feed) {
+  const event = postEvent(feed);
+  const content = [feed.title, feed.content].join(" ");
+  const source = officialFeed(feed) || ["音乐", "周边/IP", "票务"].includes(feedRole(feed));
+  let hours = source ? 14 : 0;
+  if (event?.verification === "官宣") hours += 10;
+  if (event?.verification === "待确认") hours -= 12;
+  if (event && eventEnd(event) < todayISO()) hours -= 22;
+  if (source && /官宣|定档|开票|加场|上映|首播|首演|新专辑|新歌|新单曲|正式上线/.test(content)) hours += 15;
+  if (source && /取消|延期|改期|补票|二次开票|紧急通知/.test(content)) hours += 20;
+  if (["演出", "开票", "音乐", "影视"].includes(postCategory(feed, event))) hours += 6;
+  if (!source && /传闻|网传|疑似|辟谣|恋情|八卦|澄清|吃瓜|绯闻/.test(content)) hours -= 48;
+  if (feedRole(feed) === "媒体" && !event) hours -= 12;
+  if (/^(?:转发微博|转发|\/\/@)/.test(content.trim())) hours -= 10;
+  return (feedEpoch(feed.published_at) || 0) + hours * 3600000;
+}
+
+function getSocialItems(feeds, { hidden = false, order = "智能排序" } = {}) {
   const items = feeds.filter(f => {
     if (feedActivity.hidden.has(feedKey(f)) !== hidden) return false;
     if (f.platform !== "猫眼") return true;
@@ -117,7 +157,7 @@ function getSocialItems(feeds, { hidden = false, order = "官方优先" } = {}) 
     return event ? eventEnd(event) >= todayISO() : !f.title?.startsWith("[已结束]");
   }).sort((a, b) => {
     const t1 = a.published_at || "", t2 = b.published_at || "";
-    const role = order === "官方优先" ? Number(officialFeed(b)) - Number(officialFeed(a)) : 0;
+    const role = order !== "最新发布" ? Number(officialFeed(b)) - Number(officialFeed(a)) : 0;
     return t2.slice(0, 10).localeCompare(t1.slice(0, 10)) || role || t2.localeCompare(t1);
   });
   const groups = new Map();
@@ -135,6 +175,11 @@ function getSocialItems(feeds, { hidden = false, order = "官方优先" } = {}) 
       groups.set(key, peers);
       result.push(row);
     }
+  }
+  if (order === "智能排序") {
+    // Keep the official copy as the face of the merged post before ranking.
+    const ranks = new Map(result.map(row => [row, feedRank(row)]));
+    result.sort((a, b) => ranks.get(b) - ranks.get(a));
   }
   return result;
 }
@@ -243,7 +288,7 @@ function feedCard({ feed, event, category }) {
   const artist = formatArtistLabel(feed);
   const author = (feed.platform === "猫眼" && artist ? artist : feed.author) || artist || feed.platform;
   const url = safeUrl(feed.url);
-  const stamp = (feed.published_at || "").slice(5, 16);
+  const stamp = relativeFeedTime(feed.published_at);
   const role = feedRole(feed);
   const read = isReadFeed(feed);
   const hidden = feedActivity.hidden.has(feedKey(feed));
@@ -260,7 +305,7 @@ function feedCard({ feed, event, category }) {
         ${profile ? `<button class="feed-avatar" data-profile="${esc(feed.artist_id)}" aria-label="查看${esc(artist)}主页">${avatar}</button>` : ""}
         <div class="feed-byline">
           <strong class="feed-author" title="${esc(author)}">${esc(author)}</strong>
-          <span class="feed-time" title="${esc(feed.published_at)}">${esc([feed.platform, role && role !== "其他" && !author.includes(role) ? role : "", stamp].filter(Boolean).join(" · "))}</span>
+          <span class="feed-time" title="${esc(feed.published_at)}">${esc([feed.platform, role && role !== "其他" && !author.includes(role) ? role : ""].filter(Boolean).join(" · "))}${stamp ? ` · <time data-published="${esc(feed.published_at)}">${esc(stamp)}</time>` : ""}</span>
         </div>
       </div>
       <span class="feed-new-tag" ${status ? "" : "hidden"}>新增</span>
@@ -323,7 +368,7 @@ function renderFeed() {
   const values = { feedRole: state.feedRole, feedStatus: state.feedStatus || "全部", feedCategoryFilters: state.feedCategory, feedOrder: feedActivity.order };
   for (const [id, value] of Object.entries(values)) {
     $(id).value = value;
-    $(id).parentElement.classList.toggle("is-active", !["全部", "官方优先"].includes(value));
+    $(id).parentElement.classList.toggle("is-active", !["全部", "智能排序"].includes(value));
   }
   const urgent = $("feedUrgentBtn");
   urgent.classList.toggle("is-active", state.feedUrgentOnly);
@@ -417,6 +462,7 @@ function markFeedCard(card, keys, read) {
       heading.append(label);
     } else label.remove();
   }
+  if (state.view === "home" && wasNew !== nowNew) refreshDailyBrief();
   if (state.view === "feed" && state.feedStatus !== "已隐藏") {
     $("batchFeed").disabled = !viewFeedItems().some(f => !isReadFeed(f));
   }
@@ -471,6 +517,14 @@ function feedSelect(id, label, values) {
 }
 
 function bindFeed() {
+  const updateTimes = () => {
+    if (document.hidden) return;
+    for (const time of document.querySelectorAll(".view:not([hidden]) time[data-published]"))
+      time.textContent = relativeFeedTime(time.dataset.published);
+  };
+  setInterval(updateTimes, 60000);
+  document.addEventListener("visibilitychange", updateTimes);
+
   function update(filters) {
     Object.assign(state, filters, { feedLimit: 18 });
     renderFeed();
@@ -483,7 +537,7 @@ function bindFeed() {
     <button class="text-link" id="batchFeed">全部已读</button>
     ${feedSelect("feedStatus", "阅读状态", ["全部", "新增", "未读", "已读", "已隐藏"])}</div>`);
   bar.insertAdjacentHTML("beforeend", `<button id="toggleFeedOptions" class="tool-btn" aria-controls="feedOptions" aria-expanded="false">${icon("sliders")}筛选</button>
-    <div id="feedOptions">${feedSelect("feedOrder", "动态排序", ["官方优先", "最新发布"])}
+    <div id="feedOptions">${feedSelect("feedOrder", "动态排序", ["智能排序", "官方优先", "最新发布"])}
     ${feedSelect("feedRole", "账号身份", [])}</div>`);
   $("feedOptions").append(categories.parentElement, urgent);
   categories.innerHTML = '<option value="全部">全部分类</option>' +

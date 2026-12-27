@@ -42,6 +42,8 @@ def _date(iso: str) -> date | None:
 
 def _event_title(event: dict) -> str:
     """Pick the work title, venue or topic displayed for an automatic repost."""
+    if event.get("display_title"):
+        return event["display_title"]
     raw = event.get("title", "").strip() or "行程"
     if event.get("source_platform") != "微博" or not event.get("uid", "").startswith("ev-"):
         return raw
@@ -69,6 +71,8 @@ def _event_title(event: dict) -> str:
 
 def _group_key(ev: dict, title: str) -> tuple:
     # Mirror groupAnnouncements: do not merge ticket links or different sessions.
+    if ev.get("occurrence_key"):
+        return ("occurrence", ev["occurrence_key"])
     if (len(title) >= 5 and ev.get("source_platform") == "微博" and ev["uid"].startswith("ev-")
             and ev.get("event_time") and ev.get("category") in ("演出", "活动", "综艺", "影视", "物料", "商务", "音乐", "直播")
             and not any(ev.get(k) for k in ("ticket_url", "action_url", "sale_status", "price_info"))):
@@ -115,7 +119,8 @@ def _public_events(events: list[dict], names: dict, previous: dict) -> list[dict
     for members in groups.values():
         # Prefer the original representative of the merged event even if a new
         # repost sorts ahead of it. Preserve calendar identity across date changes.
-        members.sort(key=lambda e: (e["uid"] in reposts, e["uid"] not in prior,
+        members.sort(key=lambda e: (e["uid"] != e.get("occurrence_key", e["uid"]),
+                                    e["uid"] in reposts, e["uid"] not in prior,
                                     prior.get(e["uid"], {}).get("calendar_uid", e["uid"]) != e["uid"], e["uid"]))
         first = members[0]
         old = prior.get(first["uid"], {})

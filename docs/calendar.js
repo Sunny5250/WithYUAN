@@ -117,6 +117,7 @@ function calendarSelection() {
 }
 
 function renderCalendar() {
+  if (typeof rememberPage === "function") rememberPage();
   const { month, days, matches, onDay, items } = calendarSelection();
   const { calYear, calMonth, selectedDate } = state;
   const today = todayISO();
@@ -184,6 +185,23 @@ function bindCalendar() {
     state.selectedDate = "";
     renderCalendar();
   }
+  for (const panel of ["calendarGrid","calendarSideList"]) {
+    const area = document.getElementById(panel);
+    let touch;
+    area.addEventListener("touchstart", e => {
+      touch = e.touches.length === 1 ? e.touches[0] : null;
+    }, {passive:true});
+    area.addEventListener("touchend", e => {
+      if (!touch || e.touches.length) return;
+      const dx = e.changedTouches[0].clientX - touch.clientX;
+      const dy = e.changedTouches[0].clientY - touch.clientY;
+      touch = null;
+      if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+      const step = dx < 0 ? 1 : -1;
+      if (!state.selectedDate) return shiftMonth(step);
+      jumpTo(shiftDate(state.selectedDate,step));
+    }, {passive:true});
+  }
   document.getElementById("calPrevBtn").addEventListener("click", () => shiftMonth(-1));
   document.getElementById("calNextBtn").addEventListener("click", () => shiftMonth(1));
   document.getElementById("calTodayBtn").addEventListener("click", () => jumpTo(todayISO()));
@@ -202,11 +220,19 @@ function bindCalendar() {
     renderCalendar();
     e.currentTarget.querySelector(`[data-cal-date="${date}"]`)?.focus({ preventScroll: true });
   });
-  document.getElementById("exportFilteredIcsBtn").addEventListener("click", () => {
+  document.getElementById("exportFilteredIcsBtn").addEventListener("click", async () => {
+    if (state.historyBatch && !await ensureHistory()) return;
     const { items, month } = calendarSelection();
     downloadICS(items, `WithYUAN-${state.selectedDate || month}.ics`);
   });
-  document.getElementById("exportAllIcsBtn").addEventListener("click", () => {
+  document.getElementById("exportAllIcsBtn").addEventListener("click", async () => {
+    if (state.historyBatch && !await ensureHistory()) return;
     downloadICS(state.events, "WithYUAN-All-Schedule.ics");
   });
+}
+
+function shiftDate(iso, step) {
+  const date = new Date(iso + "T00:00:00Z");
+  date.setUTCDate(date.getUTCDate() + step);
+  return date.toISOString().slice(0,10);
 }

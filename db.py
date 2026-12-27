@@ -8,9 +8,13 @@ import os
 import re
 import sqlite3
 import tempfile
+from contextlib import closing
+from datetime import datetime
 from pathlib import Path
 
 from artists import get_artist_map, tracked_item
+from public_channels import source_verification
+from event_identity import mark_occurrences
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
@@ -614,7 +618,10 @@ def list_events(category: str = "", query: str = "", group: str = "", artist_id:
         if archived and visible is None:
             decoded.append(item)
         elif not archived and visible is not None:
+            visible["verification"], visible["verification_reason"] = source_verification(visible, registry)
             decoded.append(visible)
+    if not archived:
+        mark_occurrences(decoded)
     if (group and group != "全部") or (artist_id and artist_id != "全部"):
         decoded = [e for e in decoded if _matches_group_or_artist(e, group, artist_id)]
     # Recovered opening times and corrected dates can differ from the raw SQLite fields.
@@ -626,7 +633,19 @@ def get_event(event_id: int) -> dict | None:
     conn = get_conn()
     row = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
     conn.close()
-    return _decode_event_row(row) if row else None
+    if not row:
+        return None
+    registry = get_artist_map()
+    item = _decode_event_row(row)
+    event = tracked_item(item, registry) or item
+    event["verification"], event["verification_reason"] = source_verification(event, registry)
+    mark_occurrences([event])
+    return event
+
+
+def _maoyan_detail(url: str) -> str:
+    match = re.fullmatch(r"https://show\.maoyan\.com/qqw#/detail/(\d+)(?:\?.*)?", url or "")
+    return match[1] if match else ""
 
 
 def _enrich_existing_event(cur: sqlite3.Cursor, existing: sqlite3.Row, ev: dict, new_artists: list[str]) -> None:
@@ -636,9 +655,17 @@ def _enrich_existing_event(cur: sqlite3.Cursor, existing: sqlite3.Row, ev: dict,
 
     is_maoyan = ev.get("source_platform") == "猫眼"
     same_uid = existing["uid"] == ev["uid"]
-    is_listing = (is_maoyan and same_uid and existing["source_platform"] == "猫眼"
-                  and ev.get("ticket_url") and ev.get("uid", "").startswith("maoyan-"))
-    same_post = (same_uid and existing["source_platform"] == ev.get("source_platform") == "微博"
+    detail_id = _maoyan_detail(ev.get("ticket_url"))
+    alias = bool(is_maoyan and detail_id and ev["uid"] == "maoyan-" + detail_id
+                 and detail_id == _maoyan_detail(existing["ticket_url"]) and not _ticket_drop(dict(existing)))
+    # A listing may only publish the starting night of a midnight concert.
+    # Don't discard an issuer's end date, title or description on a routine poll.
+    moved = alias and (ev["event_date"] != existing["event_date"]
+                       or (ev.get("event_time") and ev["event_time"] != existing["event_time"]))
+    is_listing = moved or (is_maoyan and same_uid and existing["source_platform"] == "猫眼"
+                           and ev.get("ticket_url") and ev.get("uid", "").startswith("maoyan-"))
+    same_post = ((same_uid or existing["source_url"] == ev.get("source_url"))
+                 and existing["source_platform"] == ev.get("source_platform") == "微博"
                  and (ev.get("source_url") or "").startswith("https://www.sina.cn/news/detail/"))
 
     price_info = existing["price_info"]
@@ -660,7 +687,9 @@ def _enrich_existing_event(cur: sqlite3.Cursor, existing: sqlite3.Row, ev: dict,
         action_url = new_action
 
     cover_url = ev.get("cover_url", "") if (is_maoyan and ev.get("cover_url")) else (existing["cover_url"] or ev.get("cover_url", ""))
-    sale_status = ev["sale_status"] if (is_maoyan and ev.get("sale_status")) else (existing["sale_status"] or ev.get("sale_status", ""))
+    sale_status = existing["sale_status"] or ev.get("sale_status", "")
+    if is_maoyan and ev.get("sale_status") and ev["sale_status"] != "票务信息":
+        sale_status = ev["sale_status"]
     venue = existing["venue"] if len(existing["venue"] or "") >= len(ev.get("venue") or "") else ev.get("venue", "")
     event_time = existing["event_time"] or ev.get("event_time", "")
     description = existing["description"]
@@ -710,7 +739,7 @@ def _enrich_existing_event(cur: sqlite3.Cursor, existing: sqlite3.Row, ev: dict,
             priority,
             merged_group,
             json.dumps(merged_artists, ensure_ascii=False),
-            ev.get("source_url") if (same_post or is_listing) and ev.get("source_url") else existing["source_url"],
+            ev.get("source_url") if (same_post or (is_listing and same_uid)) and ev.get("source_url") else existing["source_url"],
             ev["event_date"] if is_listing else existing["event_date"],
             (ev.get("end_date") or "") if is_listing else existing["end_date"],
             ev["city"] if is_listing and ev.get("city") else existing["city"],
@@ -730,6 +759,10 @@ def _distinct_sessions(existing: sqlite3.Row, ev: dict) -> bool:
     """A sale and a show can share the same city, day, artist and title."""
     if _ticket_drop(dict(existing)) != _ticket_drop(ev):
         return True
+    if (existing["city"] and ev.get("city") and existing["city"] != ev["city"]
+            and "线上" not in (existing["city"], ev["city"])
+            and existing["uid"] != ev.get("uid")):
+        return True
     if existing["event_time"] and ev.get("event_time") and existing["event_time"] != ev["event_time"]:
         return True
     return bool(existing["source_platform"] == ev.get("source_platform") == "猫眼" and
@@ -737,33 +770,45 @@ def _distinct_sessions(existing: sqlite3.Row, ev: dict) -> bool:
 
 
 def upsert_event(ev: dict) -> bool:
-    conn = get_conn()
-    cur = conn.cursor()
+    with closing(get_conn()) as conn, conn:
+        return _upsert_event(conn.cursor(), ev)
 
+
+def _upsert_event(cur: sqlite3.Cursor, ev: dict, deleted: set[str] | None = None) -> bool:
     artist_id = str(ev.get("artist_id") or "zhangyuan").strip()
     artist_name = str(ev.get("artist_name") or "张远").strip()
     new_artists = _parse_artists_list(ev.get("artists") or ev.get("artists_json"), artist_id)
     group_name = str(ev.get("group_name") or _infer_group_from_artists(new_artists, "0713")).strip()
 
     is_manual = bool(int(ev.get("is_manual", 0)))
-    if not is_manual and ev["uid"] in _get_deleted_uids_cur(cur):
-        conn.close()
+    if deleted is None:
+        deleted = _get_deleted_uids_cur(cur)
+    if not is_manual and ev["uid"] in deleted:
         return False
 
     existing = cur.execute("SELECT * FROM events WHERE uid = ?", (ev["uid"],)).fetchone()
+    if not existing and not is_manual and ev.get("source_platform") == "猫眼":
+        # A public listing may have enriched a studio announcement on an earlier
+        # build. Track later moves by project ID while preserving the saved UID.
+        detail_id = _maoyan_detail(ev.get("ticket_url"))
+        if detail_id and ev["uid"] == "maoyan-" + detail_id:
+            candidates = cur.execute(
+                "SELECT * FROM events WHERE is_manual = 0 AND category = '演出' AND ticket_url LIKE ?",
+                (f"https://show.maoyan.com/qqw#/detail/{detail_id}%",),
+            )
+            matched = [r for r in candidates if _maoyan_detail(r["ticket_url"]) == detail_id]
+            if len(matched) == 1:
+                existing = matched[0]
     if existing and not is_manual and ev["uid"].startswith("ev-") and _distinct_sessions(existing, ev):
         # Older extracted UIDs only include the artist, day and start of the title.
         # Preserve existing saved UIDs, disambiguating a second session on collision.
         uid = make_uid("ev", ev["uid"], ev.get("category") or "", ev.get("event_time") or "")
-        if uid in _get_deleted_uids_cur(cur):
-            conn.close()
+        if uid in deleted:
             return False
         ev = dict(ev, uid=uid)
         existing = cur.execute("SELECT * FROM events WHERE uid = ?", (uid,)).fetchone()
     if existing:
         _enrich_existing_event(cur, existing, ev, new_artists)
-        conn.commit()
-        conn.close()
         return False
 
     new_city = (ev.get("city") or "").strip()
@@ -788,10 +833,11 @@ def upsert_event(ev: dict) -> bool:
                 and new_cat in show_cats
                 and (row["category"] or "") in show_cats
             )
-            if title_match or city_show_match:
+            same_post = (ev.get("source_platform") == row["source_platform"] == "微博"
+                         and (ev.get("source_url") or "").startswith("https://www.sina.cn/news/detail/")
+                         and ev["source_url"] == row["source_url"] and ev.get("source_name") == row["source_name"])
+            if same_post or title_match or city_show_match:
                 _enrich_existing_event(cur, row, ev, new_artists)
-                conn.commit()
-                conn.close()
                 return False
 
     action_url = str(ev.get("action_url") or ev.get("ticket_url") or "").strip()
@@ -833,8 +879,6 @@ def upsert_event(ev: dict) -> bool:
             int(ev.get("is_manual", 0)),
         ),
     )
-    conn.commit()
-    conn.close()
     return True
 
 
@@ -893,9 +937,11 @@ def list_feeds(
 
 
 def upsert_feed(fd: dict) -> bool:
-    conn = get_conn()
-    cur = conn.cursor()
+    with closing(get_conn()) as conn, conn:
+        return _upsert_feed(conn.cursor(), fd)
 
+
+def _upsert_feed(cur: sqlite3.Cursor, fd: dict) -> bool:
     artist_id = str(fd.get("artist_id") or "zhangyuan").strip()
     artist_name = str(fd.get("artist_name") or "张远").strip()
     new_artists = _parse_artists_list(fd.get("artists") or fd.get("artists_json"), artist_id)
@@ -911,6 +957,14 @@ def upsert_feed(fd: dict) -> bool:
         video_url = ""
 
     existing = cur.execute("SELECT * FROM feeds WHERE uid = ?", (fd["uid"],)).fetchone()
+    if (not existing and fd.get("platform") == "微博"
+            and (fd.get("url") or "").startswith("https://www.sina.cn/news/detail/")):
+        # Cleaning a device prefix changes the old content hash. The source
+        # URL, author and time agree, so keep the user's existing read marker.
+        existing = cur.execute(
+            "SELECT * FROM feeds WHERE platform = '微博' AND author = ? AND url = ? AND published_at = ?",
+            (fd.get("author"), fd["url"], fd.get("published_at")),
+        ).fetchone()
     if existing:
         old_artists = _parse_artists_list(existing["artists_json"], existing["artist_id"])
         merged_artists = _parse_artists_list(old_artists + new_artists, existing["artist_id"])
@@ -941,8 +995,6 @@ def upsert_feed(fd: dict) -> bool:
              fd.get("published_at", existing["published_at"]) if changed else existing["published_at"],
              existing["id"]),
         )
-        conn.commit()
-        conn.close()
         return False
 
     prefix = _normalize(fd.get("content", ""))[:36]
@@ -953,7 +1005,6 @@ def upsert_feed(fd: dict) -> bool:
         ).fetchall()
         for r in recent:
             if _normalize(r["content"])[:36] == prefix:
-                conn.close()
                 return False
 
     cat = str(fd.get("category", "物料")).strip()
@@ -991,8 +1042,6 @@ def upsert_feed(fd: dict) -> bool:
             int(fd.get("priority", 0)),
         ),
     )
-    conn.commit()
-    conn.close()
     return True
 
 
@@ -1134,26 +1183,30 @@ def hydrate_from_site_data(payload: dict) -> dict:
 
     if not isinstance(payload, dict):
         return {"events": 0, "feeds": 0}
-    deleted = get_deleted_uids()
-    ev_added = 0
+    events = []
     for ev in payload.get("events") or []:
-        if not isinstance(ev, dict) or not ev.get("uid") or not ev.get("event_date"):
+        if not isinstance(ev, dict) or not ev.get("uid") or not ev.get("event_date") or not ev.get("title"):
             continue
-        if ev["uid"] in deleted:
+        try:
+            datetime.strptime(ev["event_date"], "%Y-%m-%d")
+        except (ValueError, TypeError):
             continue
         ev = dict(ev)
         repair_event_details(ev)
-        if upsert_event(ev):
-            ev_added += 1
+        events.append(ev)
+    feeds = [f for f in payload.get("feeds") or [] if isinstance(f, dict) and f.get("uid") and f.get("content")]
+    return upsert_batch(events, feeds)
 
-    fd_added = 0
-    for fd in payload.get("feeds") or []:
-        if not isinstance(fd, dict) or not fd.get("uid") or not fd.get("content"):
-            continue
-        if upsert_feed(fd):
-            fd_added += 1
 
-    return {"events": ev_added, "feeds": fd_added}
+def upsert_batch(events: list[dict], feeds: list[dict]) -> dict:
+    """A sync writes all its rows in one local transaction, after network I/O."""
+    with closing(get_conn()) as conn, conn:
+        cur = conn.cursor()
+        deleted = _get_deleted_uids_cur(cur)
+        return {
+            "events": sum(_upsert_event(cur, ev, deleted) for ev in events if ev["uid"] not in deleted),
+            "feeds": sum(_upsert_feed(cur, fd) for fd in feeds),
+        }
 
 
 def _normalize(text: str) -> str:

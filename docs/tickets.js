@@ -49,7 +49,7 @@ function updateCountdowns() {
   for (const node of document.querySelectorAll(".view:not([hidden]) [data-countdown]")) {
     const epoch = Number(node.dataset.countdown);
     if (epoch <= Date.now()) {
-      if (state.view === "tickets") renderTickets();
+      if (state.view === "tickets") render();
       else node.textContent = "已到开票时间";
       return;
     }
@@ -122,10 +122,10 @@ function ticketCard(ev, featured = false) {
   return `<article class="sale-card${featured ? " sale-feature" : ""}">
     <div class="sale-upper">
       <button class="sale-main" data-open-event="${esc(ev.id)}">
-        ${!featured && image ? `<img class="ticket-poster" loading="lazy" src="${esc(image)}" referrerpolicy="no-referrer" alt="">` : ""}
+        ${!featured && image ? `<img class="ticket-poster" loading="lazy" decoding="async" src="${esc(image)}" referrerpolicy="no-referrer" alt="">` : ""}
         <span class="sale-copy">
           <span class="sale-byline">${featured ? icon("ticket") + "下一场开票" : `<span class="status${ticketGroup(ev) === "售票中" ? " selling" : ""}">${esc(label)}</span>`}
-            ${esc(formatArtistLabel(ev))}${changeBadge(ev)}</span>
+            ${esc(formatArtistLabel(ev))}${verificationTag(ev)}${changeBadge(ev)}</span>
           <strong>${esc(ticketTitle(ev))}</strong>
           ${[sale, info, venue].filter(Boolean).map(v => `<span class="sale-detail">${esc(v)}</span>`).join("")}
         </span>
@@ -147,8 +147,8 @@ function renderTickets() {
   const feature = visible.find(e => saleEpoch(e) > Date.now());
   $("view-tickets").innerHTML = `<div class="section-header">
     <h1>票务中心<span class="count">${visible.length}</span></h1>
-    <button class="text-link" data-subscribe-tickets>${icon("calendarPlus")}订阅票务</button></div>
-    <div class="pill-group ticket-types" aria-label="票务状态">${["全部", "即将开票", "售票中", "缺货登记", "其他"].map(label =>
+    <div class="ticket-shortcuts"><a class="text-link" href="#plan">追演计划</a><button class="text-link" data-subscribe-tickets>${icon("calendarPlus")}订阅票务</button></div></div>
+    <div id="ticketScope" class="ticket-types" aria-label="票务状态">${["全部", "即将开票", "售票中", "缺货登记", "其他"].map(label =>
       `<button class="pill" data-ticket-type="${label}" aria-pressed="${state.ticketType === label}">${label}</button>`).join("")}</div>
     ${feature ? ticketCard(feature, true) : ""}
     <div class="sales-grid">${visible.filter(ev => ev !== feature).map(ev => ticketCard(ev)).join("")}</div>
@@ -158,7 +158,7 @@ function renderTickets() {
 function bindTickets() {
   $("view-tickets").addEventListener("click", e => {
     const tab = e.target.closest("[data-ticket-type]");
-    if (tab) {
+    if (tab && !window.WithGlass) {
       state.ticketType = tab.dataset.ticketType;
       renderTickets();
       $("view-tickets").querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });

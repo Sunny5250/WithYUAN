@@ -53,6 +53,14 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Test application changes
+        if: github.event_name == 'push' && !inputs.tick
+        env:
+          TZ: Asia/Shanghai
+        run: |
+          python3 -m unittest discover
+          node --test tests/*.test.js
+
       - name: Sync if due and build static site
         id: sync
         env:
@@ -68,6 +76,12 @@ jobs:
             python3 export_static.py --sync
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Validate public files and calendars
+        if: steps.sync.outputs.publish == 'true'
+        run: |
+          for script in docs/*.js; do node --check "$script"; done
+          python3 verify_site.py docs
 
       - name: Setup Pages
         if: steps.sync.outputs.publish == 'true'

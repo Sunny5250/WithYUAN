@@ -307,9 +307,9 @@ main.container { padding-bottom: 64px; }
 
 /* Dialogs, member selection and local preferences */
 body:has(dialog[open]) { overflow: hidden; }
-dialog { padding: 0; border: 0; color: var(--ink); box-shadow: 0 16px 80px #0f1e3138; }
-dialog::backdrop { background: #0d1e325e; }
-dialog[open] { animation: enter .18s ease-out; }
+dialog:where(.modal,.drawer,.lightbox) { padding: 0; border: 0; color: var(--ink); box-shadow: 0 16px 80px #0f1e3138; }
+dialog:where(.modal,.drawer,.lightbox)::backdrop { background: #0d1e325e; }
+dialog:where(.modal,.drawer,.lightbox)[open] { animation: enter .18s ease-out; }
 @keyframes enter { from { opacity: 0; transform: translateY(6px); } }
 .modal { width: min(520px, 100% - 32px); max-width: none; max-height: 88dvh; scroll-padding-block: 72px 96px; border-radius: 20px; }
 .modal-wide { width: min(640px, 100% - 32px); }

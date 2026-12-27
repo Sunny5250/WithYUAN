@@ -9,7 +9,7 @@ const FORMER_SGQT_IDS = new Set([
   "zhuoyuan", "zhaoxiaotong", "hehaonan", "chenshaoxi", "wangyiheng",
 ]);
 const CATEGORIES = ["开票", "周边预售", "路演", "演出", "活动", "影视", "综艺", "音乐", "直播", "路透", "物料", "商务"];
-const VIEWS = { home: "我的关注", profile: "艺人主页", schedule: "日程", tickets: "票务", feed: "动态", calendar: "日历", accounts: "账号" };
+const VIEWS = { home: "我的关注", profile: "艺人主页", schedule: "日程", tickets: "票务", feed: "动态", calendar: "日历", accounts: "账号", plan: "追演计划", year: "年度回顾" };
 const now = new Date();
 
 function storedList(key, fallback = []) {
@@ -107,17 +107,23 @@ function proxyImg(url) {
   return `/api/img-proxy?url=${encodeURIComponent(image)}`;
 }
 
-function showToast(message, offerSync = false) {
-  const toast = $("toast");
-  (document.querySelector("dialog[open]") || document.body).append(toast);
+function showToast(message, offerSync = false, undo = null) {
+  const toast = showToast.node ??= $("toast");
+  (document.querySelector("dialog:modal") || document.body).append(toast);
   $("toastText").textContent = message;
   $("syncAction").hidden = !offerSync;
+  $("undoAction").hidden = !undo;
+  $("undoAction").onclick = undo ? () => {
+    $("undoAction").hidden = true;
+    undo();
+  } : null;
   toast.classList.add("is-visible");
   clearTimeout(showToast.timer);
   showToast.timer = setTimeout(() => {
     toast.classList.remove("is-visible");
     $("syncAction").hidden = true;
-  }, offerSync ? 12000 : 2600);
+    $("undoAction").onclick = null;
+  }, offerSync ? 12000 : undo ? 5200 : 2600);
 }
 
 function isoDate(date) {
@@ -142,13 +148,14 @@ function formatArtistLabel(item, full = false) {
 function matchesGlobalFilter(item, searchText) {
   const ids = [...new Set([...artistIds(item), item.artist_id].filter(Boolean))];
   if (state.group === "十个勤天" && !ids.includes("sgqt")) return false;
-  if (state.starredOnly && !ids.some(id => state.starred.has(id))) return false;
+  if (state.starredOnly && !(typeof matchesFollowPreference === "function"
+    ? matchesFollowPreference(item) : ids.some(id => state.starred.has(id)))) return false;
   if (state.artist !== "全部" && !ids.includes(state.artist)) return false;
   if (state.group !== "全部" && item.group_name !== state.group && !ids.some(id => state.artistMap.get(id)?.group === state.group)) return false;
   if (!state.query) return true;
   // Array.filter passes its index as argument two. Only explicit strings override the default.
   const fields = typeof searchText === "string" ? searchText : [
-    item.title, item.description, ...(item.related || []).flatMap(e => [e.title, e.description, e.source_name]),
+    item.display_title, item.title, item.description, ...(item.related || []).flatMap(e => [e.title, e.description, e.source_name]),
     item.city, item.venue, item.event_date, item.sale_status,
     item.source_name, item.source_platform, item.content, item.platform, item.author, item.tags, eventCategory(item),
     item.group_name, item.artist_name, ...ids.flatMap(id => {
@@ -186,7 +193,7 @@ async function readData(recheck = false) {
     state.isStatic = true;
   }
   const path = "./data/site-data.json";
-  if (!recheck) return jsonRequest(path, { cache: "no-cache" });
+  if (!recheck) return readCurrent();
   return jsonRequest(`${path}?check=${Date.now()}`, { cache: "no-store" });
 }
 
@@ -215,7 +222,7 @@ function renderSyncStamp() {
 
 function applyData(data) {
   // Keep the group headers in the same order in the filters, account list and forms.
-  const order = [...document.querySelectorAll("[data-group]")].map(b => b.dataset.group);
+  const order = ["0713", "十个勤天", "个人艺人"];
   state.artists = data.artists.filter(a => !FORMER_SGQT_IDS.has(a.id))
     .sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
   state.artistMap = new Map(state.artists.map(a => [a.id, a]));
@@ -227,6 +234,7 @@ function applyData(data) {
   state.feeds = data.feeds.filter(f => !FORMER_SGQT_IDS.has(f.artist_id));
   state.sync = data.sync || {};
   state.generated = data.generated_at;
+  state.historyBatch = data.history_batch || "";
   initChanges(state.events, data.changes, state.sync.synced_at);
   initFeedState(state.feeds);
   $("settingsBtn").hidden = state.isStatic;
@@ -266,13 +274,15 @@ async function loadData({ manual = false, background = false } = {}) {
       }
     }
     applyData(data);
-    if (!state.archiveChecked && state.saved.size) restoreBookmarks();
+    if (data.history_batch) scheduleHistory(data);
+    else if (!state.archiveChecked && state.saved.size) restoreBookmarks();
     return true;
   } catch (err) {
     if (background) return false;
     console.error(err);
     if (!state.loaded) {
       $("loading").hidden = false;
+      $("loading").className = "empty-state";
       $("loading").innerHTML = '加载失败<button class="text-link" data-retry>重新加载</button>';
     } else {
       showToast("刷新失败，已保留当前内容");
@@ -302,7 +312,8 @@ async function triggerRefresh(notes = false) {
   const button = $("refreshBtn");
   if (button.disabled || checking) return;
   button.disabled = true;
-  button.classList.add("is-spinning");
+  state.refreshing = true;
+  window.WithGlass?.shell(state);
   try {
     if (state.isStatic) {
       const previous = state.sync.synced_at;
@@ -323,7 +334,8 @@ async function triggerRefresh(notes = false) {
   } catch {
     showToast("同步失败，请重试");
   } finally {
-    button.classList.remove("is-spinning");
+    state.refreshing = false;
+    window.WithGlass?.shell(state);
     button.disabled = false;
   }
 }
@@ -365,7 +377,7 @@ function renderMembers() {
 
 function render() {
   if (!state.loaded) return;
-  document.querySelectorAll("[data-group]").forEach(b => b.setAttribute("aria-pressed", b.dataset.group === state.group));
+  if (typeof window === "undefined" || !window.WithGlass) document.querySelectorAll("[data-group]").forEach(b => b.setAttribute("aria-pressed", b.dataset.group === state.group));
   $("starredOnlyBtn").setAttribute("aria-pressed", state.starredOnly);
   $("soloFilters").hidden = state.group !== "个人艺人";
   for (const b of $("soloFilters").children) b.setAttribute("aria-pressed", state.artist === b.dataset.selectArtist);
@@ -373,10 +385,16 @@ function render() {
   $("chooseMember").setAttribute("aria-label", "选择艺人，当前" + (state.artistMap.get(state.artist)?.name || state.group));
   $("chooseMember").setAttribute("aria-pressed", state.artist !== "全部" && state.group !== "个人艺人");
   renderArtistContext();
+  if (state.view === "plan" || state.view === "year") {
+    for (const id of ["artistContext","rosterBar","soloFilters"]) $(id).hidden = true;
+    if (!window.WithGlass) $("view-plan").innerHTML = '<p class="empty-state">追演计划加载失败，请刷新页面。</p>';
+  }
   const renderView = { home: renderHome, profile: renderProfile, tickets: renderTickets,
     schedule: renderSchedule, feed: renderFeed, calendar: renderCalendar, accounts: renderAccounts };
-  renderView[state.view]();
+  renderView[state.view]?.();
   renderSyncStamp();
+  window.WithGlass?.update(state);
+  rememberPage();
 }
 
 function updateFilters(changes) {
@@ -385,6 +403,8 @@ function updateFilters(changes) {
 }
 
 function resetFilters() {
+  state.rawQuery = null;
+  window.WithGlass?.expand(false);
   $("searchInput").value = "";
   $("searchBox").classList.remove("expanded");
   $("mobileSearch").setAttribute("aria-expanded", "false");
@@ -399,19 +419,22 @@ function switchView() {
     state.profileId = followId(id);
     if (state.profileId !== id) history.replaceState(null, "", "#profile/sgqt");
   }
-  if (state.view === "home") resetFilters();
+  const restored = enterPage();
+  if (restored === null && state.view === "home") resetFilters();
+  if (restored !== null && window.WithGlass) window.WithGlass.expand(!!state.query && window.innerWidth <= 720);
   document.title = `${VIEWS[state.view]} · WithYUAN`;
   for (const tab of document.querySelectorAll("[data-view]")) {
     const active = tab.dataset.view === state.view || state.view === "profile" && tab.dataset.view === "home";
     if (active) tab.setAttribute("aria-current", "page");
     else tab.removeAttribute("aria-current");
   }
-  for (const page of document.querySelectorAll(".view")) page.hidden = page.id !== `view-${state.view}`;
-  $("view-" + state.view).animate?.([{opacity: .45, transform: "translateY(4px)"}, {opacity: 1, transform: "translateY(0)"}],
+  const pageId = "view-" + (state.view === "year" ? "plan" : state.view);
+  for (const page of document.querySelectorAll(".view")) page.hidden = page.id !== pageId;
+  $(pageId).animate?.([{opacity: .45, transform: "translateY(4px)"}, {opacity: 1, transform: "translateY(0)"}],
     {duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180, easing: "ease-out"});
   $("searchInput").placeholder = state.view === "accounts" ? "搜索成员、账号、平台" : "搜索艺人、城市、活动";
   render();
-  window.scrollTo(0, 0);
+  restoreScroll(restored);
 }
 
 function openModal(id) {
@@ -536,21 +559,31 @@ async function deleteEvent(button) {
   finally { button.disabled = false; }
 }
 
+function chooseGroup(group) {
+  updateFilters({ group, artist: group === "十个勤天" ? "sgqt" : "全部", starredOnly: false, ticketType: "全部" });
+}
+
+function searchFor(value) {
+  if (["profile","plan","year"].includes(state.view)) {
+    location.hash = "schedule";
+    Object.assign(state, initialFilters);
+  }
+  updateFilters({ query: value.trim(), rawQuery: value });
+  if (window.scrollY > 80) window.scrollTo(0, 0);
+}
+
 function bindEvents() {
   document.querySelectorAll("i[data-icon]").forEach(el => el.outerHTML = icon(el.dataset.icon));
   $("addCategory").innerHTML = CATEGORIES.map(c => `<option>${c}</option>`).join("");
-  $("shortcut").textContent = /mac/i.test(navigator.platform) ? "⌘ K" : "Ctrl K";
+  if ($("shortcut")) $("shortcut").textContent = /mac/i.test(navigator.platform) ? "⌘ K" : "Ctrl K";
   window.addEventListener("hashchange", switchView);
   $("brandLink").addEventListener("click", () => {
     resetFilters();
     if (location.hash === "#home") switchView();
   });
-  $("groupFilters").addEventListener("click", e => {
+  if (!window.WithGlass) $("groupFilters").addEventListener("click", e => {
     const tab = e.target.closest("[data-group]");
-    if (tab) {
-      const group = tab.dataset.group;
-      updateFilters({ group, artist: group === "十个勤天" ? "sgqt" : "全部", starredOnly: false, ticketType: "全部" });
-    }
+    if (tab) chooseGroup(tab.dataset.group);
   });
   $("starredOnlyBtn").onclick = () => updateFilters({ starredOnly: !state.starredOnly, artist: "全部" });
   $("chooseMember").onclick = $("manageStars").onclick = () => {
@@ -559,11 +592,12 @@ function bindEvents() {
   };
 
   function toggleSearch(open) {
+    if (window.WithGlass) return window.WithGlass.expand(open);
     $("searchBox").classList.toggle("expanded", open);
     $("mobileSearch").setAttribute("aria-expanded", open);
     if (open) $("searchInput").focus();
   }
-  $("mobileSearch").onclick = () => {
+  if (!window.WithGlass) $("mobileSearch").onclick = () => {
     const open = $("searchBox").classList.contains("expanded");
     if (open) {
       $("searchInput").value = "";
@@ -571,14 +605,7 @@ function bindEvents() {
     }
     toggleSearch(!open);
   };
-  $("searchInput").oninput = e => {
-    if (state.view === "profile") {
-      location.hash = "schedule";
-      Object.assign(state, initialFilters);
-    }
-    updateFilters({ query: e.target.value.trim() });
-    if (window.scrollY > 80) window.scrollTo(0, 0);
-  };
+  if (!window.WithGlass) $("searchInput").oninput = e => searchFor(e.target.value);
   document.addEventListener("keydown", e => {
     if (document.querySelector("dialog[open]")) return;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -590,11 +617,13 @@ function bindEvents() {
       e.preventDefault();
       $("searchInput").value = "";
       toggleSearch(false);
-      updateFilters({ query: "" });
+      updateFilters({ query: "", rawQuery: null });
     }
   });
-  $("refreshBtn").onclick = () => triggerRefresh();
-  $("addEventBtn").onclick = () => openEventForm();
+  if (!window.WithGlass) {
+    $("refreshBtn").onclick = () => triggerRefresh();
+    $("addEventBtn").onclick = () => openEventForm();
+  }
   $("addEventForm").onsubmit = addEvent;
   $("addEventForm").addEventListener("invalid", e => {
     const details = e.target.closest("details");
@@ -662,6 +691,8 @@ function bindEvents() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  window.WithGlass?.init(state);
+  bindPageHistory();
   bindEvents();
   bindSchedule();
   bindCalendar();

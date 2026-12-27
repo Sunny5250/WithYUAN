@@ -4,6 +4,8 @@ function eventCategory(ev) {
 }
 
 function eventTitle(ev) {
+  if (ev.saleReminder) return ev.title;
+  if (ev.display_title) return ev.display_title;
   const raw = (ev.title || "").trim();
   if (ev.source_platform !== "微博" || ev.is_manual || !ev.uid?.startsWith("ev-")) return raw;
   const text = ev.description || raw;
@@ -53,6 +55,21 @@ function listingReposts(events) {
 function groupAnnouncements(events) {
   const seen = new Map();
   const result = [];
+  const groups = new Map();
+  for (const ev of events) {
+    if (!ev.occurrence_key || ev.is_manual) continue;
+    if (!groups.has(ev.occurrence_key)) groups.set(ev.occurrence_key, []);
+    groups.get(ev.occurrence_key).push(ev);
+  }
+  for (const [key, rows] of groups) {
+    const primary = rows.find(row => row.uid === key) || rows[0];
+    result.push({ ...primary, related: rows.filter(row => row !== primary),
+      artists: [...new Set(rows.flatMap(artistIds))],
+      group_name: rows.some(row => row.group_name !== primary.group_name) ? "跨团" : primary.group_name,
+      priority: Math.max(...rows.map(row => row.priority || 0)),
+      is_featured: rows.some(row => row.is_featured) });
+  }
+  if (groups.size) events = events.filter(e => !e.occurrence_key || e.is_manual);
   const related = listingReposts(events);
   const merged = new Set([...related.values()].flat());
   for (const ev of events) {
@@ -158,7 +175,7 @@ function bookmarkButton(ev, text = false) {
     ${icon("bookmark")}${text ? label : ""}</button>`;
 }
 
-function toggleBookmark(id) {
+function toggleBookmark(id, canUndo = true) {
   const ev = findScheduleEvent(id);
   if (!ev) return;
   const next = new Set(state.saved);
@@ -176,7 +193,18 @@ function toggleBookmark(id) {
     if (focused) parent.querySelector(".bookmark")?.focus({ preventScroll: true });
   });
   if (state.view === "schedule" && state.timeRange === "saved") renderSchedule();
-  showToast(isSaved(ev) ? "已收藏日程" : "已取消收藏");
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("withyuan:bookmarks"));
+  const undo = () => {
+    const current = [...state.events,...state.savedArchive].find(row => savedKey(row) === savedKey(ev));
+    if (current) toggleBookmark(String(current.id), false);
+  };
+  if (canUndo) showToast(isSaved(ev) ? "已收藏日程" : "已取消收藏", false, undo);
+  else showToast("已撤销");
+}
+
+function verificationTag(ev) {
+  if (!ev.verification || ev.is_manual || ev.archived) return "";
+  return `<span class="verification ${ev.verification === "官宣" ? "official" : "pending"}" title="${esc(ev.verification_reason)}">${esc(ev.verification)}</span>`;
 }
 
 function isHighlight(ev) {
@@ -190,6 +218,7 @@ function spotlight(events, home = false) {
   if (!picks.length) return "";
   state.focusIndex = (state.focusIndex + picks.length) % picks.length;
   const ev = picks[state.focusIndex];
+  if (home) state.focusEvent = ev;
   const active = ev.event_date < todayISO();
   const days = Math.round((Date.parse(ev.event_date) - Date.parse(todayISO())) / 86400000);
   const countdown = active ? "进行中" : days === 0 ? "今天" : days === 1 ? "明天" : `还有 ${days} 天`;
@@ -242,6 +271,7 @@ function eventRow(ev, today) {
         <span class="event-tags">${changeBadge(ev)}
           <span class="artist-badge ${groupBadgeClass(ev.group_name)}">${esc(formatArtistLabel(ev))}</span>
           <span>${esc(category)}</span>
+          ${verificationTag(ev)}
           ${status ? `<span class="status ${status === "售票中" ? "selling" : ""}">${esc(status)}</span>` : ""}
           ${ev.is_manual ? "<span>个人记录</span>" : ""}
           ${ev.archived ? "<span>已存档</span>" : ""}
@@ -283,6 +313,7 @@ function renderMiniCalendar(events) {
 }
 
 function renderSchedule() {
+  if (typeof rememberPage === "function") rememberPage();
   const { category, timeRange, scheduleDate } = state;
   const today = todayISO();
   const source = timeRange === "saved" ? state.events.concat(state.savedArchive).sort(compareEvents) : state.events;
@@ -305,7 +336,7 @@ function renderSchedule() {
   $("spotlightMount").innerHTML = spotlight(visible);
   $("eventCount").textContent = visible.length;
   $("scheduleHeading").textContent = state.query ? "搜索结果" : "日程一览";
-  for (const button of document.querySelectorAll("[data-range]")) button.setAttribute("aria-pressed", timeRange === button.dataset.range);
+  if (typeof window === "undefined" || !window.WithGlass) for (const button of document.querySelectorAll("[data-range]")) button.setAttribute("aria-pressed", timeRange === button.dataset.range);
   for (const button of document.querySelectorAll("[data-cat]")) button.setAttribute("aria-pressed", category === button.dataset.cat);
   const other = $("scheduleFilters");
   other.value = [...other.options].some(o => o.value === category) ? category : "";
@@ -341,6 +372,14 @@ function renderSchedule() {
     </button>`).join("") || `<button data-manage>关注艺人</button>`;
 }
 
+function changeInfo(change) {
+  const source = change.source_uid && state.events.find(row => row.uid === change.source_uid);
+  const url = safeUrl(source?.source_url);
+  const link = url ? actionLink({url, label:"开票公告"}, "text-link") : "";
+  return `<div class="change-info"><b>${esc(change.kind)}</b> ${esc(changeText(change))}
+    <small>${esc(change.stamp)} ${link}</small></div>`;
+}
+
 function openEventDrawer(id) {
   const ev = findScheduleEvent(id);
   if (!ev) return;
@@ -352,15 +391,17 @@ function openEventDrawer(id) {
   const rows = [
     [eventCategory(ev) === "开票" ? "开票" : "时间", eventDates(ev)], ["地点", venueLabel(ev)],
     ["票价", ev.price_info], ["来源", [...new Set([ev.source_platform, ev.source_name])].filter(Boolean).join(" · ")],
+    [ev.verification, ev.verification_reason],
   ].filter(([, value]) => value);
   $("drawerBody").innerHTML = `<h2 id="drawerTitle">${esc(eventTitle(ev))}</h2>
     <div class="drawer-artists">${itemArtists(ev).map(id => state.artistMap.get(id)).filter(Boolean).map(profileButton).join("")}</div>
-    ${(ev.changes || []).slice(0, 4).map(change => `<div class="change-info"><b>${esc(change.kind)}</b> ${esc(changeText(change))}
-     <small>${esc(change.stamp)}</small></div>`).join("")}
-    <dl>${rows.map(([label, value]) => `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>
+    ${(ev.changes || []).slice(0, 4).map(changeInfo).join("")}
+    <dl>${rows.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>
     <div class="drawer-actions">
+      ${window.openPlanEditor && ["演出","开票","路演","活动"].includes(eventCategory(ev)) ?
+        `<button class="btn-primary" data-plan-event>${icon("ticket")}${window.WithGlass.hasPlan(state, ev) ? "编辑追演" : "加入追演"}</button>` : ""}
       ${action ? actionLink(action, "btn-primary") : ""}
-      <button class="${action ? "btn-ghost" : "btn-primary"}" data-ics-event="${esc(id)}">${icon("calendarPlus")}加入日历</button>
+      ${/取消|延期|停办/.test(ev.sale_status) ? "" : `<button class="${action ? "btn-ghost" : "btn-primary"}" data-ics-event="${esc(id)}">${icon("calendarPlus")}加入日历</button>`}
       ${bookmarkButton(ev, true)}
       ${source && source !== action?.url ? actionLink({ url: source, label: "原文" }, "text-link") : ""}
     </div>
@@ -369,6 +410,11 @@ function openEventDrawer(id) {
     ${(ev.related || []).filter(row => safeUrl(row.source_url) && row.source_url !== ev.source_url)
       .map(row => actionLink({ url: safeUrl(row.source_url), label: esc(row.source_name || "相关原文") }, "text-link related-source")).join("")}
     ${canDelete ? `<button class="btn-danger" data-delete-event="${esc(id)}">删除日程</button>` : ""}`;
+  const plan = $("drawerBody").querySelector("[data-plan-event]");
+  if (plan) plan.onclick = () => {
+    closeModal("eventDrawer");
+    window.openPlanEditor(state, ev);
+  };
   if (cover) {
     const img = $("drawerBody").querySelector(".drawer-cover");
     img.onclick = () => openLightbox([cover]);
@@ -387,7 +433,7 @@ function bindSchedule() {
     const button = e.target.closest("button");
     if (!button) return;
     const d = button.dataset;
-    if (d.range) updateFilters({ timeRange: d.range });
+    if (d.range && !button.closest(".glass-options")) updateFilters({ timeRange: d.range });
     if (d.cat) updateFilters({ category: d.cat });
     if (d.focusStep) {
       state.focusIndex += Number(d.focusStep);
@@ -407,7 +453,7 @@ function bindSchedule() {
       state.scheduleDate = d.day && state.scheduleDate === day ? "" : day;
       state.miniYear = Number(day.slice(0, 4));
       state.miniMonth = Number(day.slice(5, 7)) - 1;
-      renderSchedule();
+      render();
     }
   });
 }

@@ -8,6 +8,15 @@ import parser
 
 
 class TestMultiArtistParser(unittest.TestCase):
+    def test_invalid_dates_and_unrelated_clocks_are_not_used(self):
+        self.assertEqual(parser.extract_date_time("2027年2月29日 19:30"), ("", ""))
+        self.assertEqual(parser.extract_date_time("2月30日 19:30", 2028, 1), ("", ""))
+        self.assertEqual(parser.extract_date_time("2月29日 19:30", 2028, 1), ("2028-02-29", "19:30"))
+        text = "12月31日苏州站收官，12月26日17:00落地"
+        self.assertEqual(parser.extract_date_time(text, 2026, 12), ("2026-12-31", ""))
+        self.assertEqual(parser.classify_category("#音乐缘计划#第三季EP09"), "综艺")
+        self.assertEqual(parser.extract_city("浙江卫视衢州市体育中心"), "衢州")
+
     def test_solo_artist_and_shared_show(self):
         solo = {"黄子弘凡": "huangzihongfan", "虞书欣": "yushuxin", "田曦薇": "tianxiwei", "毛晓彤": "maoxiaotong"}
         for name, aid in solo.items():
