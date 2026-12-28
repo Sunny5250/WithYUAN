@@ -5,6 +5,7 @@
   background: var(--accent); color: #fff; border-radius: 50%; position: relative; overflow: hidden;
   font: 600 calc(var(--size) * .42)/1 var(--serif);
 }
+.portrait-wide { font-size: calc(var(--size) * .32); }
 .portrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .person-link, .selected-artist, .follow-btn, .hub-header, .hub-tools, .home-roster,
 .profile-banner, .profile-back, .profile-actions, .drawer-artists, .hub-shortcuts {
@@ -28,12 +29,13 @@
 #memberDialog { width: min(660px, 100% - 24px); }
 .member-pair [data-profile], .member-pair [data-select-artist] {
   display: flex; gap: 8px; align-items: center; flex: 1; min-height: 50px; padding: 6px 0 6px 9px; text-align: left;
+  text-wrap: balance;
 }
 .hub-header { gap: 16px; margin: 22px 0 14px; }
 .hub-header .hub-tools { margin-left: auto; gap: 20px; }
 .hub-tools .account-shortcut { display: none; }
 .home-roster { margin-bottom: 24px; padding: 4px; overflow-x: auto; scrollbar-width: thin; gap: 22px; }
-.home-roster .person-link { flex-direction: column; gap: 7px; min-width: 60px; font-size: 14px; white-space: nowrap; }
+.home-roster .person-link { flex: none; flex-direction: column; gap: 7px; min-width: 60px; font-size: 14px; white-space: nowrap; }
 .home-roster .portrait, .add-follow > span:first-child { --size: 54px; }
 .home-roster .portrait { outline: 2px solid color-mix(in srgb, var(--accent) 48%, var(--paper)); outline-offset: 2px; }
 .add-follow > span:first-child { border: 1px dashed var(--muted); color: var(--blue); background: var(--surface); }
@@ -176,6 +178,7 @@
   .profile-banner h1 { margin: 3px 0 10px; font-size: 24px; }
   .profile-actions > * { font-size: 13px; min-height: 34px; padding: 0 10px; }
   .member-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .member-pair :is([data-profile], [data-select-artist]) { padding-left: 7px; gap: 6px; font-size: 13px; }
   .profile-account, .ticket-mini, .work-link, .update-line { padding: 12px 14px; }
   .selected-artist { margin: 0 0 12px; }
   .selected-artist .person-link { gap: 7px; }

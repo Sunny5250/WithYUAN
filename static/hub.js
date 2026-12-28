@@ -19,10 +19,10 @@ function artistColor(id) {
 function artistAvatar(id) {
   const artist = state.artistMap.get(id);
   if (!artist) return "";
-  const text = id === "0713" ? "07" : artist.name.slice(-1);
+  const text = id === "0713" ? id : artist.name.slice(-1);
   const portrait = safeUrl(artist.avatar_url);
   const src = /\.music\.126\.net\//.test(portrait) && !portrait.includes("?") ? portrait + "?param=240y240" : portrait;
-  return `<span class="portrait" style="--accent:${artistColor(id)}" aria-hidden="true">
+  return `<span class="portrait${text.length > 1 ? " portrait-wide" : ""}" style="--accent:${artistColor(id)}" aria-hidden="true">
     ${esc(text)}${src ? `<img alt="" src="${esc(proxyImg(src))}" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ""}
   </span>`;
 }

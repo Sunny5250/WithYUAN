@@ -101,8 +101,7 @@ class TestArtistsRegistry(unittest.TestCase):
 
     def test_public_profiles_have_https_portraits_and_catalog_metadata(self):
         for artist in artists.public_artists_payload():
-            if not artist["is_group"]:
-                self.assertTrue(artist["avatar_url"].startswith("https://"), artist["name"])
+            self.assertTrue(artist["avatar_url"].startswith("https://"), artist["name"])
             if artist["netease_artist_id"]:
                 self.assertTrue(artist["works"], artist["name"])
                 for item in artist["works"]:
